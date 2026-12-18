@@ -159,7 +159,7 @@ Transform 패치에는 `position`, `rotation`, `scale`, `visible`만 넣습니�
 | 산술 | `+`, `-`, `*`, `/`, `%`, 단항 `+`·`-` |
 | 비교 | `<`, `<=`, `>`, `>=`, `==`, `!=` |
 | 논리 | `!`, `&&`, `||` — bool만 사용, 단락 평가 |
-| 수치 builtin | `min(a,b)`, `max(a,b)`, `abs(a)`, `clamp(value,min,max)`, `mix(a,b,t)`, `sqrt(x)`, `sin(x)`, `cos(x)` |
+| 수치 builtin | `min(a,b)`, `max(a,b)`, `abs(a)`, `clamp(value,min,max)`, `mix(a,b,t)`, `sqrt(x)`, `sin(x)`, `cos(x)`, `atan2(y,x)` |
 | 배열·벡터 builtin | `range(n)`, `len(value)`, `vadd(a,b)`, `vsub(a,b)`, `vmul(vector,scalar)`, `dot(a,b)`, `length(vector)`, `normalize(vector)` |
 
 `* / %`가 `+ -`보다 먼저, 비교가 논리식보다 먼저 계산됩니다. 조건은 bool이어야 하고 숫자 0을 false처럼 자동 변환하지 않습니다. 문자열끼리는 `+`로 이어 붙일 수 있습니다. `mix`는 `a + (b-a)*t`이며 t를 자동 제한하지 않습니다.
@@ -187,3 +187,6 @@ Script는 이 전용 문법의 AST 인터프리터입니다. JavaScript나 Lua�
 ## 서버가 이동시키는 NPC 표시
 
 `npc-travel-v1` 세계의 `ctx.getSharedState()`는 플레이어·몬스터 대신 `npcs` 목록을 제공합니다. NPC의 `kind`에 대응하는 로컬 모델 슬롯을 만들고, `position`·`yaw`·`animation`을 표시하며 목록에서 사라지면 숨깁니다. `id`는 서버를 넘어 유지되고 `epoch`·`journey`는 이동에 따라 증가합니다. 인계 요청은 Script API로 제공하지 않으며 서버가 처리합니다. [NPC 관찰 계약](../npc-travel-v1.md)을 따릅니다.
+
+
+`atan2(y,x)`는 두 수치 성분의 방향을 라디안으로 반환합니다. `atan2(0,0)`은 0이며 다른 수치 연산과 같은 유한 값·평가 예산 검사를 적용합니다.

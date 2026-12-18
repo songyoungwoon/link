@@ -1,0 +1,576 @@
+scene {
+  object nexus {
+    name: "LINK / NEXUS";
+    component nexus_architecture {
+      raycast: false;
+      element nexus_deck {
+        geometry: {"type":"model","source":"models/architecture.glb"};
+      }
+      element nexus_cosmos {
+        geometry: {"type":"model","source":"models/cosmos.glb"};
+      }
+    }
+    component nexus_intro {
+      script: "scripts/intro.script";
+      state: {"ready":false,"phase":0};
+      element arrival_eyebrow {
+        geometry: {"type":"plane","size":[6.7,0.6]};
+        style: "label";
+        position: [0,3.25,8];
+        text: "L I N K   /   N E X U S";
+        raycast: false;
+      }
+      element arrival_title {
+        geometry: {"type":"plane","size":[7.2,0.6]};
+        style: "label";
+        position: [0,2.5,8.05];
+        text: "EVERY WORLD. ONE LINK.";
+        raycast: false;
+      }
+      element arrival_subtitle {
+        geometry: {"type":"plane","size":[6.8,0.34]};
+        style: "label";
+        position: [0,1.9,8.1];
+        text: "THE NEXT WORLD IS ALREADY WAITING.";
+        raycast: false;
+      }
+      element arrival_signal {
+        geometry: {"type":"box","size":[8,0.012,0.065]};
+        style: "scan";
+        position: [0,0.045,24];
+        raycast: false;
+      }
+    }
+    component portal_outer {
+      position: [0,9.8,-18];
+      script: "scripts/orbit.script";
+      config: {"axis":2,"speed":1.2};
+      element portal_outer_model {
+        geometry: {"type":"model","source":"models/portal-ring.glb"};
+        raycast: false;
+      }
+    }
+    component portal_inner {
+      position: [0,9.8,-17.88];
+      script: "scripts/orbit.script";
+      config: {"axis":2,"speed":-2.1};
+      element portal_inner_model {
+        geometry: {"type":"model","source":"models/inner-ring.glb"};
+        raycast: false;
+      }
+    }
+    component planet_orbit {
+      position: [-15,11,-4];
+      rotation: [0,20,12];
+      script: "scripts/orbit.script";
+      config: {"axis":1,"speed":2.0};
+      element planet_orbit_model {
+        geometry: {"type":"model","source":"models/orbit.glb"};
+        raycast: false;
+      }
+      element orbit_core {
+        geometry: {"type":"sphere","radius":0.85};
+        style: "core";
+        position: [0,0,0];
+        raycast: false;
+      }
+    }
+    component nexus_gate {
+      position: [0,0,-18];
+      script: "scripts/gate.script";
+      state: {"interactions":0,"charged":false};
+      element gate_touch_core {
+        geometry: {"type":"plane","size":[5,4.0]};
+        style: "gate";
+        position: [0,2.0,0.08];
+      }
+      element gate_label {
+        geometry: {"type":"plane","size":[5.8,0.44]};
+        style: "label";
+        position: [0,5.4,0.3];
+        text: "WALK THROUGH THE LIGHT";
+        raycast: false;
+      }
+      element gate_destination {
+        geometry: {"type":"plane","size":[4.2,0.36]};
+        style: "label";
+        position: [0,4.82,0.3];
+        text: "HELLO WORLD";
+        raycast: false;
+      }
+      element gate_scan_0 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,1.0,0.15];
+        raycast: false;
+      }
+      element gate_scan_1 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,1.43,0.162];
+        raycast: false;
+      }
+      element gate_scan_2 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,1.8599999999999999,0.174];
+        raycast: false;
+      }
+      element gate_scan_3 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,2.29,0.186];
+        raycast: false;
+      }
+      element gate_scan_4 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,2.7199999999999998,0.198];
+        raycast: false;
+      }
+      element gate_scan_5 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,3.15,0.21];
+        raycast: false;
+      }
+      element gate_scan_6 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,3.58,0.222];
+        raycast: false;
+      }
+      element gate_scan_7 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,4.01,0.23399999999999999];
+        raycast: false;
+      }
+      element gate_scan_8 {
+        geometry: {"type":"box","size":[5,0.012,0.016]};
+        style: "scan";
+        position: [0,4.4399999999999995,0.246];
+        raycast: false;
+      }
+    }
+    component beacon_m1_0 {
+      position: [-7,0,20.0];
+      raycast: false;
+      element beacon_base_m1_0 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_m1_0 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_m1_1 {
+      position: [-7,0,13.3];
+      raycast: false;
+      element beacon_base_m1_1 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_m1_1 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_m1_2 {
+      position: [-7,0,6.6];
+      raycast: false;
+      element beacon_base_m1_2 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_m1_2 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_m1_3 {
+      position: [-7,0,-0.10000000000000142];
+      raycast: false;
+      element beacon_base_m1_3 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_m1_3 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_m1_4 {
+      position: [-7,0,-6.800000000000001];
+      raycast: false;
+      element beacon_base_m1_4 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_m1_4 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_m1_5 {
+      position: [-7,0,-13.5];
+      raycast: false;
+      element beacon_base_m1_5 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_m1_5 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_m1_6 {
+      position: [-7,0,-20.200000000000003];
+      raycast: false;
+      element beacon_base_m1_6 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_m1_6 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_1_0 {
+      position: [7,0,20.0];
+      raycast: false;
+      element beacon_base_1_0 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_1_0 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_1_1 {
+      position: [7,0,13.3];
+      raycast: false;
+      element beacon_base_1_1 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_1_1 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_1_2 {
+      position: [7,0,6.6];
+      raycast: false;
+      element beacon_base_1_2 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_1_2 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_1_3 {
+      position: [7,0,-0.10000000000000142];
+      raycast: false;
+      element beacon_base_1_3 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_1_3 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_1_4 {
+      position: [7,0,-6.800000000000001];
+      raycast: false;
+      element beacon_base_1_4 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_1_4 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_1_5 {
+      position: [7,0,-13.5];
+      raycast: false;
+      element beacon_base_1_5 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_1_5 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component beacon_1_6 {
+      position: [7,0,-20.200000000000003];
+      raycast: false;
+      element beacon_base_1_6 {
+        geometry: {"type":"box","size":[0.75,0.44,0.75]};
+        style: "metal";
+        position: [0,0.22,0];
+      }
+      element beacon_light_1_6 {
+        geometry: {"type":"box","size":[0.56,0.025,0.56]};
+        style: "cyan";
+        position: [0,0.46,0];
+      }
+    }
+    component dataflow_0 {
+      position: [-8.5,3.5,17.0];
+      script: "scripts/packet.script";
+      config: {"x":-8.5,"y":3.5,"z":17.0,"phase":0.0};
+      raycast: false;
+      element packet_0 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_0 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_1 {
+      position: [10.0,5.0,17.0];
+      script: "scripts/packet.script";
+      config: {"x":10.0,"y":5.0,"z":17.0,"phase":0.62};
+      raycast: false;
+      element packet_1 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_1 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_2 {
+      position: [-11.5,6.5,10.6];
+      script: "scripts/packet.script";
+      config: {"x":-11.5,"y":6.5,"z":10.6,"phase":1.24};
+      raycast: false;
+      element packet_2 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_2 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_3 {
+      position: [8.5,8.0,10.6];
+      script: "scripts/packet.script";
+      config: {"x":8.5,"y":8.0,"z":10.6,"phase":1.8599999999999999};
+      raycast: false;
+      element packet_3 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_3 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_4 {
+      position: [-10.0,3.5,4.199999999999999];
+      script: "scripts/packet.script";
+      config: {"x":-10.0,"y":3.5,"z":4.199999999999999,"phase":2.48};
+      raycast: false;
+      element packet_4 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_4 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_5 {
+      position: [11.5,5.0,4.199999999999999];
+      script: "scripts/packet.script";
+      config: {"x":11.5,"y":5.0,"z":4.199999999999999,"phase":3.1};
+      raycast: false;
+      element packet_5 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_5 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_6 {
+      position: [-8.5,6.5,-2.200000000000003];
+      script: "scripts/packet.script";
+      config: {"x":-8.5,"y":6.5,"z":-2.200000000000003,"phase":3.7199999999999998};
+      raycast: false;
+      element packet_6 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_6 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_7 {
+      position: [10.0,8.0,-2.200000000000003];
+      script: "scripts/packet.script";
+      config: {"x":10.0,"y":8.0,"z":-2.200000000000003,"phase":4.34};
+      raycast: false;
+      element packet_7 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_7 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_8 {
+      position: [-11.5,3.5,-8.600000000000001];
+      script: "scripts/packet.script";
+      config: {"x":-11.5,"y":3.5,"z":-8.600000000000001,"phase":4.96};
+      raycast: false;
+      element packet_8 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_8 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_9 {
+      position: [8.5,5.0,-8.600000000000001];
+      script: "scripts/packet.script";
+      config: {"x":8.5,"y":5.0,"z":-8.600000000000001,"phase":5.58};
+      raycast: false;
+      element packet_9 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_9 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_10 {
+      position: [-10.0,6.5,-15.0];
+      script: "scripts/packet.script";
+      config: {"x":-10.0,"y":6.5,"z":-15.0,"phase":6.2};
+      raycast: false;
+      element packet_10 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_10 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component dataflow_11 {
+      position: [11.5,8.0,-15.0];
+      script: "scripts/packet.script";
+      config: {"x":11.5,"y":8.0,"z":-15.0,"phase":6.82};
+      raycast: false;
+      element packet_11 {
+        geometry: {"type":"box","size":[0.16,0.48,0.16]};
+        style: "packet";
+        position: [0,0,0];
+        rotation: [0,0,45];
+      }
+      element packet_trace_11 {
+        geometry: {"type":"box","size":[0.018,0.65,0.018]};
+        style: "trace";
+        position: [0,-0.64,0];
+      }
+    }
+    component arrival_wayfinding {
+      raycast: false;
+      element arrival_guide {
+        geometry: {"type":"plane","size":[7,0.44]};
+        style: "label";
+        position: [0,0.035,17.5];
+        text: "A NEW CONNECTION BEGINS";
+        raycast: false;
+        rotation: [-90,0,0];
+      }
+      element arrival_controls {
+        geometry: {"type":"plane","size":[6.7,0.3]};
+        style: "label";
+        position: [0,0.035,16.8];
+        text: "WALK FORWARD   /   FOLLOW THE SIGNAL";
+        raycast: false;
+        rotation: [-90,0,0];
+      }
+    }
+  }
+}

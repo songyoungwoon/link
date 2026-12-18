@@ -1,0 +1,7 @@
+on onStart(ctx) { store elapsed = ctx.config.phase; }
+on onUpdate(ctx,deltaSeconds) {
+ elapsed = (elapsed + deltaSeconds * .20) % 4;
+ let wave = 1 - abs(elapsed - 2) / 2;
+ let drift = wave * wave * (3 - 2 * wave);
+ ctx.setTransform({position:[ctx.config.x,ctx.config.y + drift * .55,ctx.config.z - drift * .45],rotation:[0,elapsed * 22,0]});
+}

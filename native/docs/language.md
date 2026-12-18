@@ -260,7 +260,7 @@ on onDestroy(ctx) { ctx.log("destroyed"); }
 
 배열 index는 범위 안의 0 이상 정수입니다. 맵은 `.field` 또는 `["key"]`로 읽습니다. 없는 필드·키, 잘못된 타입·범위는 오류입니다. 배열 길이·추가·삭제 메서드는 없습니다. 길이는 메서드 대신 `len(array)` builtin으로 읽습니다.
 
-숫자 builtin은 `min(a,b)`, `max(a,b)`, `abs(a)`, `clamp(value,min,max)`, `mix(a,b,t)`, `sqrt(x)`, `sin(x)`, `cos(x)`입니다. sqrt는 0 이상, sin·cos의 각도는 라디안입니다. `range(n)`은 정수 n=0~2,048에 대해 0~n-1 배열을 만들고, `len(value)`는 배열 원소 수 또는 문자열 UTF-8 byte 수를 반환합니다. 세 성분 벡터 연산은 `vadd(a,b)`, `vsub(a,b)`, `vmul(vector,scalar)`, `dot(a,b)`, `length(vector)`, `normalize(vector)`이며 영벡터의 normalize 결과는 `[0,0,0]`입니다. 이 함수와 for-of는 일반 Script에서도 사용할 수 있습니다. clamp에서 min > max는 오류입니다. mix는 `a + (b-a)*t`이며 t를 자동으로 0~1에 제한하지 않습니다.
+숫자 builtin은 `min(a,b)`, `max(a,b)`, `abs(a)`, `clamp(value,min,max)`, `mix(a,b,t)`, `sqrt(x)`, `sin(x)`, `cos(x)`, `atan2(y,x)`입니다. sqrt는 0 이상, sin·cos의 각도는 라디안입니다. `range(n)`은 정수 n=0~2,048에 대해 0~n-1 배열을 만들고, `len(value)`는 배열 원소 수 또는 문자열 UTF-8 byte 수를 반환합니다. 세 성분 벡터 연산은 `vadd(a,b)`, `vsub(a,b)`, `vmul(vector,scalar)`, `dot(a,b)`, `length(vector)`, `normalize(vector)`이며 영벡터의 normalize 결과는 `[0,0,0]`입니다. 이 함수와 for-of는 일반 Script에서도 사용할 수 있습니다. clamp에서 min > max는 오류입니다. mix는 `a + (b-a)*t`이며 t를 자동으로 0~1에 제한하지 않습니다.
 
 ## ctx 공개 API
 
@@ -384,3 +384,6 @@ Optional `extensions: ["models-v1"]` enables self-contained GLB 2.0 triangle mod
 ## npc-travel-v1
 
 `extensions:["npc-travel-v1"]`은 서버가 소유한 NPC의 읽기 전용 관찰 연결을 허용합니다. `ctx.getSharedState()`는 `{tick,time,world,npcs}`를 제공하고, 각 공간의 Script가 `kind`를 로컬 모델에 대응시켜 위치·회전·애니메이션을 표시합니다. NPC 인계와 경로 계산은 서버에서 실행하며, 브라우저가 꺼져 있어도 계속됩니다. 플레이어 토큰·입력·카메라는 전송하지 않습니다. 현재 `shared-state-v1`과 함께 선언하면 준비 단계에서 거절합니다. GLB를 표현에 사용하면 `models-v1`도 선언합니다. [관찰 메시지·한계·인계 규칙](../../docs/npc-travel-v1.md)을 따릅니다.
+
+
+`atan2(y,x)`는 두 수치 성분의 방향을 라디안으로 반환합니다. `atan2(0,0)`은 0이며 다른 수치 연산과 같은 유한 값·평가 예산 검사를 적용합니다.

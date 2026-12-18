@@ -1,0 +1,9 @@
+defaults { color:"#FFFFFF"; opacity:1; wireframe:false; }
+material metal { color:"#17273B"; roughness:.48; metalness:.6; }
+material cyan { color:"#2DC7E8"; emission:1.0; }
+material core { color:"#176D92"; emission:.6; metalness:.35; roughness:.3; }
+material packet { color:"#71C8EC"; emission:.8; }
+material trace { color:"#174C6D"; emission:.5; }
+material label { color:"#C9E7EF"; textBackground:false; opacity:.9; }
+material gate { color:"#19A9D1"; opacity:.11; emission:.65; }
+material scan { color:"#49CEF4"; opacity:.32; emission:.7; }

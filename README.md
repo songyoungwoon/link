@@ -99,7 +99,7 @@ Worlds may also opt into [input-v1](docs/input-v1.md) for semantic menu input: *
 
 ## Windows PC VR (experimental)
 
-The OpenXR mode renders existing LINK worlds on a Windows PC for a headset connected through Quest Link or Air Link. Build separately with `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`, then run [LINK_VR_START.cmd](LINK_VR_START.cmd) to open the small `vr-room` example from `build/vr`. **F8** toggles VR; **F9** recenters. With an up-to-date default build, you can also open `LINK_START.cmd`, enter a world, and press **F8** to start VR. World Standards v0.1 and LINK TCP stay the same. See [VR setup, controls, and diagnostics](docs/vr.md). A user has confirmed existing worlds work on Quest 3 through Air Link. New game performance still requires headset testing; synthetic runtime tests remain separate.
+The OpenXR mode renders existing LINK worlds on a Windows PC for a headset connected through Quest Link or Air Link. Build separately with `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`, then run [LINK_VR_START.cmd](LINK_VR_START.cmd) to open the browser Home screen in VR. Use controller rays and the virtual keyboard to enter addresses or select worlds. Click the right thumbstick to open the browser panel in a world; Home keeps VR connected. **F8** toggles VR, **F6** opens the panel, and **F9** recenters. With an up-to-date default build, **F8** also works directly on the ordinary Home screen. World Standards v0.1 and LINK TCP stay the same. See [VR setup, controls, and diagnostics](docs/vr.md). A user has confirmed existing worlds work on Quest 3 through Air Link. New game performance still requires headset testing; synthetic runtime tests remain separate.
 
 ## Open a world over LAN
 
@@ -125,9 +125,9 @@ This is plaintext LINK over TCP for a trusted network. A custom protocol does no
 
 ## Explore and interact
 
-The home screen puts **LINK**, an address field, and shortcuts to **흑룡이 전시회**, **Room A**, and **Room B** at the center. Enter an address and press **Enter**, or choose a shortcut. Inside a world, a compact address bar leaves room for exploration.
+The home screen puts **LINK**, an address field, **Enter LINK**, and shortcuts to **흑룡이 전시회**, **Room A**, and **Room B** at the center. Choose **Enter LINK** to travel through a native 3D data stream, pass into light, and arrive in NEXUS. The connection sequence takes about 6.9 seconds, holding in light if the destination needs more preparation. **Esc** cancels back to Home. See the [connection experience](docs/connection-experience.md), or enter another world address and press **Enter**. Inside a world, a compact address bar leaves room for exploration.
 
-**Ctrl+L** selects the address, **F5** reloads the world documents and resets runtime state, and **F12** toggles developer tools with the inspector and execution log. Developer tools start hidden. **Esc** cancels loading or closes a photograph.
+**Ctrl+L** selects the address, **F5** reloads the world documents and resets runtime state, and **F12** toggles developer tools with the inspector and execution log. Developer tools start hidden. **Esc** cancels the connection sequence or loading, or closes a photograph.
 
 | Context | Controls |
 | --- | --- |
@@ -155,6 +155,7 @@ The included worlds exercise the same browser and runtime:
 | World | Address | Try it |
 | --- | --- | --- |
 | Photo corridor — **흑룡이 전시회** | `link://local/heukryong` | Walk past photographs, double-click an image, and enter the portal at the end. |
+| NEXUS | `link://local/nexus` | Pass through a colorful data stream and the light at its end, then explore a digital world with orbital structures and a gate to Hello World. [Visitor guide](docs/nexus.md). |
 | Hello World | `link://local/hello-world` | Step through the corridor portal onto a cosmic plaza. Walk toward monumental 3D letters and a vast ring beneath planets and stars. |
 | [AFTERLIGHT](docs/afterlight.md) | `link://local/afterlight` | Explore a small afternoon room with baked daylight; open a book and toggle a table lamp. |
 | [PARTICLE LIFE](docs/particle-life.md) | `link://local/particle-life` | An image-free particle lab: local interactions, energy, bounded reproduction, and a movable source. |
@@ -196,3 +197,9 @@ The source code, standards documents, authoring guides, examples, and non-photog
 Personal photograph originals in `image/**` and their display copies in `native/worlds/heukryong/assets/**` are **excluded from Apache 2.0** and covered by the separate [photo asset terms](ASSET_LICENSE.md). Those terms permit the photographs to accompany the included LINK demo for building, running, testing, and viewing it; they do not grant general permission to reuse the photographs.
 
 Apache 2.0 does not grant general trademark permission for the LINK name or logo; Section 6 of [LICENSE](LICENSE) applies.
+
+## Motor Lab
+
+Open **Motor Lab** from Home or visit `link://local/motor-lab` to drive a car assembled from individual parts, measure braking, and run barrier-impact experiments. The opt-in `vehicle-v1` profile connects Element assemblies, Script telemetry, and Style materials to a bounded planar vehicle simulation with per-part damage.
+
+[Visit the lab and controls](docs/motor-lab.md) · [Vehicle authoring profile and simulation limits](docs/vehicle-v1.md)

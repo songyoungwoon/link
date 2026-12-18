@@ -1,0 +1,13 @@
+defaults {color:"#FFFFFF";opacity:1;wireframe:false;}
+material white {color:"#DFE9E8";metalness:.35;roughness:.28;}
+material paint {color:"#147A9B";metalness:.65;roughness:.23;}
+material dark {color:"#12212A";metalness:.3;roughness:.45;}
+material steel {color:"#83989E";metalness:.8;roughness:.35;}
+material concrete {color:"#BECAC8";roughness:.90;}
+material teal {color:"#29A9AF";metalness:.15;roughness:.4;}
+material orange {color:"#F08F35";roughness:.5;}
+material light {color:"#D5F6ED";emission:.8;}
+material tail {color:"#EE3C2B";emission:.6;}
+material label {color:"#DDEDEB";textBackground:false;}
+material ink {color:"#15333D";textBackground:false;}
+material dashboard {color:"#96ECD2";textBackground:true;emission:.30;}

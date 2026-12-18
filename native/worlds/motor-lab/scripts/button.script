@@ -1,0 +1,1 @@
+on onInteract(ctx, event) { ctx.vehicleAction(ctx.config.action); }

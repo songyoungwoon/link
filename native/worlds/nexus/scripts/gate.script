@@ -1,0 +1,23 @@
+on onStart(ctx) {
+ store timer = 0;
+ ctx.setStyle("gate_label",{opacity:0});
+ ctx.setStyle("gate_destination",{opacity:0});
+}
+on onInteract(ctx,event) {
+ ctx.setState({charged:true,interactions:ctx.getState().interactions + 1});
+ ctx.setStyle("gate_touch_core",{color:"#4BDFF4",opacity:.18,emission:.8});
+ ctx.setText("gate_label","CONNECTION READY");
+ ctx.setText("gate_destination","STEP THROUGH TO HELLO WORLD");
+ ctx.log("NEXUS connection ready: walk through the portal");
+}
+on onUpdate(ctx,deltaSeconds) {
+ let viewer = ctx.getViewer();
+ let proximity = min(1,max(0,(12 - viewer.position[2]) / 10));
+ ctx.setStyle("gate_label",{opacity:proximity * .9});
+ ctx.setStyle("gate_destination",{opacity:proximity * .85});
+ timer = (timer + deltaSeconds * .10) % 2;
+ let wave = 1 - abs(timer - 1);
+ for (let i of range(9)) {
+  ctx.setTransform("gate_scan_" + str(i),{position:[0,.6 + i * .43 + wave * .40,.15 + i * .012]});
+ }
+}

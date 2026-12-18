@@ -1,5 +1,6 @@
 #include "link/loader.hpp"
 #include "link/model.hpp"
+#include "link/vehicle.hpp"
 #include "link/lighting.hpp"
 #include "link/environment.hpp"
 #include "link/remote.hpp"
@@ -189,7 +190,7 @@ Geometry geometry(const Field& field) {
   }
   else throw Error(field.location,"unsupported geometry type '"+type+"'");return result;
 }
-void applyNodeFields(NodeDefinition& node,const Fields& fields) {
+void applyNodeFields(NodeDefinition& node,const Fields& fields,bool vehicleEnabled) {
   if(node.kind==Kind::Element)allowed(fields,{"name","position","rotation","scale","visible","geometry","style","classes","image","text","raycast"});
   else allowed(fields,{"name","position","rotation","scale","visible","state","script","config","raycast"});
   node.name=node.id;
@@ -209,7 +210,11 @@ void applyNodeFields(NodeDefinition& node,const Fields& fields) {
   if(fields.contains("image")&&fields.contains("text"))throw Error(fields.at("text").location,"image and text are mutually exclusive");
   if((fields.contains("image")||fields.contains("text"))&&node.geometry.type!=Geometry::Type::Plane)throw Error(node.location,"image and text require an Element plane");
   if(fields.contains("scale"))for(const auto number:node.transform.scale)if(number<=0||number>1000)throw Error(fields.at("scale").location,"scale must be positive and at most 1000");
-  if(fields.contains("config")&&node.script.empty())throw Error(fields.at("config").location,"config requires a script binding");
+  if(fields.contains("config")&&node.script.empty()){
+    const bool nativeVehicle=vehicleEnabled&&node.kind==Kind::Component&&node.config.size()==1&&
+      (node.config.contains("vehicle")||node.config.contains("vehiclePart")||node.config.contains("vehicleCollider"));
+    if(!nativeVehicle)throw Error(fields.at("config").location,"config requires a script binding or a vehicle-v1 Component configuration");
+  }
 }
 void parseScene(World& world,std::string_view source,const std::string& file,std::stop_token stop) {
   Cursor cursor(lex(source,file));cursor.expect("scene");cursor.expect("{");std::set<std::string> ids;
@@ -222,7 +227,7 @@ void parseScene(World& world,std::string_view source,const std::string& file,std
     if(parent!=noParent){const auto parentKind=world.nodes[parent].kind;if(parentKind==Kind::Element)throw Error(keyword.location,"Element must be a leaf");if(parentKind==Kind::Object&&definition.kind!=Kind::Component)throw Error(keyword.location,"Object may contain only Components");if(parentKind==Kind::Component&&definition.kind==Kind::Object)throw Error(keyword.location,"Component may contain only Components or Elements");}
     const auto index=world.nodes.size();world.nodes.push_back(std::move(definition));cursor.expect("{");Fields fields;
     while(!cursor.match("}")){if(cursor.done())throw Error(cursor.peek().location,"unterminated node declaration");const auto& next=cursor.peek();if(next.kind==TokenKind::Identifier&&(next.text=="object"||next.text=="component"||next.text=="element")&&cursor.peek(1).kind==TokenKind::Identifier)node(index,depth+1);else addField(cursor,fields);}
-    applyNodeFields(world.nodes[index],fields);
+    applyNodeFields(world.nodes[index],fields,std::find(world.extensions.begin(),world.extensions.end(),"vehicle-v1")!=world.extensions.end());
   };
   while(!cursor.match("}")){if(cursor.done())throw Error(cursor.peek().location,"unterminated scene");node(noParent,1);}if(!cursor.done())throw Error(cursor.peek().location,"unexpected text after scene");
 }
@@ -276,7 +281,7 @@ static std::shared_ptr<const World> loadWorldImpl(const std::string& address,con
   allowed(fields,{"version","id","name","elements","style","scripts","entry","views","environment","walk","portals","extensions"});const auto version=text(required(fields,"version",keyword.location),"version");if(version!="0.1")throw Error(fields.at("version").location,"unsupported version '"+version+"'");
   if(const auto found=fields.find("extensions");found!=fields.end()){
     result->extensions=strings(found->second,"extensions",16);
-    for(const auto& extension:result->extensions)if(extension!="particles-v1"&&extension!="shared-state-v1"&&extension!="input-v1"&&extension!="models-v1"&&extension!="lighting-v1"&&extension!="npc-travel-v1")throw Error(found->second.location,"unsupported world extension '"+extension+"'");
+    for(const auto& extension:result->extensions)if(extension!="particles-v1"&&extension!="shared-state-v1"&&extension!="input-v1"&&extension!="models-v1"&&extension!="lighting-v1"&&extension!="npc-travel-v1"&&extension!="vehicle-v1")throw Error(found->second.location,"unsupported world extension '"+extension+"'");
   }
   if(std::find(result->extensions.begin(),result->extensions.end(),"npc-travel-v1")!=result->extensions.end()&&std::find(result->extensions.begin(),result->extensions.end(),"shared-state-v1")!=result->extensions.end())throw Error(keyword.location,"npc-travel-v1 and shared-state-v1 use different session profiles; declare only one");
   result->id=text(required(fields,"id",keyword.location),"id");result->name=text(required(fields,"name",keyword.location),"name");
@@ -381,6 +386,7 @@ static std::shared_ptr<const World> loadWorldImpl(const std::string& address,con
     }
   }
   for(std::size_t i=0;i<scripts.size();++i){const auto source=read(scriptFiles[i],Limits::scriptBytes,stop,label(scripts[i],scriptFiles[i]));cancelled(stop,address);result->programs.emplace(scripts[i],parseScript(source,label(scripts[i],scriptFiles[i])));cancelled(stop,address);}
+  if(std::find(result->extensions.begin(),result->extensions.end(),"vehicle-v1")!=result->extensions.end()){VehicleSimulation validated(*result);}
   cancelled(stop,address);if(snapshot)snapshot->session.close();return result;
 }
 std::shared_ptr<const World> loadWorld(const std::string& address,const std::filesystem::path& worldsRoot,std::stop_token stop){return loadWorldImpl(address,worldsRoot,stop,nullptr);}

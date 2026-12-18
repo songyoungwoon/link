@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <GL/gl.h>
 #include "link/model_renderer.hpp"
+#include "link/connection_renderer.hpp"
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -68,7 +69,7 @@ struct ExternalTargets {
   explicit ExternalTargets(Gl& api):gl(api){try{
     gl.GenFramebuffers(2,fbos.data());glGenTextures(2,targets.data());glGenTextures(8,units.data());gl.GenBuffers(2,buffers.data());
     require(fbos[0]&&fbos[1]&&fbos[0]!=fbos[1],"Allocate separate external draw and read FBOs");
-    for(std::size_t i=0;i<fbos.size();++i){gl.BindFramebuffer(framebuffer,fbos[i]);glBindTexture(GL_TEXTURE_2D,targets[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,32,32,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);gl.FramebufferTexture2D(framebuffer,colorAttachment0,GL_TEXTURE_2D,targets[i],0);glDrawBuffer(colorAttachment0);glReadBuffer(colorAttachment0);require(gl.CheckFramebufferStatus(framebuffer)==framebufferComplete,"External color FBO complete");}
+    for(std::size_t i=0;i<fbos.size();++i){gl.BindFramebuffer(framebuffer,fbos[i]);glBindTexture(GL_TEXTURE_2D,targets[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,32,32,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);gl.FramebufferTexture2D(framebuffer,colorAttachment0,GL_TEXTURE_2D,targets[i],0);glDrawBuffer(colorAttachment0);glReadBuffer(colorAttachment0);require(gl.CheckFramebufferStatus(framebuffer)==framebufferComplete,"External color FBO complete");glClearColor(.07f,.11f,.13f,.17f);glClear(GL_COLOR_BUFFER_BIT);}
     const std::array<GLfloat,12> vertices={-.5f,-.5f,0,.5f,-.5f,0,0,.5f,0,0,0,0};const std::array<GLuint,3> indices={0,1,2};
     gl.BindBuffer(arrayBuffer,buffers[0]);gl.BufferData(arrayBuffer,sizeof(vertices),vertices.data(),staticDraw);gl.BindBuffer(elementBuffer,buffers[1]);gl.BufferData(elementBuffer,sizeof(indices),indices.data(),staticDraw);
     vertex=gl.shader(vertexShader,"#version 120\nvoid main(){gl_Position=gl_ModelViewProjectionMatrix*gl_Vertex;}");fragment=gl.shader(fragmentShader,"#version 120\nvoid main(){gl_FragColor=vec4(0.2,0.4,0.6,1.0);}");program=gl.CreateProgram();require(program!=0,"Allocate external GL program");gl.AttachShader(program,vertex);gl.AttachShader(program,fragment);gl.LinkProgram(program);GLint okay=0;gl.GetProgramiv(program,linkStatus,&okay);if(!okay){std::array<char,2048> log{};gl.GetProgramInfoLog(program,static_cast<GLsizei>(log.size()),nullptr,log.data());throw std::runtime_error(std::string("External GL program link: ")+log.data());}
@@ -92,24 +93,67 @@ struct ExternalTargets {
   ~ExternalTargets(){clear();}
 };
 struct Snapshot {
-  GLint drawFbo=0,readFbo=0,drawBuffer=0,readBuffer=0,mode=0,program=0,active=0,client=0,array=0,elements=0,depthFunction=0,blendSource=0,blendDestination=0,frontFace=0;
+  GLint drawFbo=0,readFbo=0,drawBuffer=0,readBuffer=0,mode=0,program=0,active=0,client=0,array=0,elements=0,depthFunction=0,blendSource=0,blendDestination=0,frontFace=0,shadeModel=0,projectionDepth=0,modelviewDepth=0,attributeDepth=0,clientAttributeDepth=0;
   std::array<GLint,4> viewport{},scissor{};std::array<GLint,2> polygon{};std::array<GLboolean,4> colorMask{};
-  GLboolean depthMask=0,depthTest=0,scissorTest=0,blend=0,vertexArray=0,texcoordArray=0;GLdouble clearDepth=0;
-  std::array<GLdouble,16> projection{},modelview{};std::array<GLint,8> textures{};std::array<GLboolean,8> textureEnabled{};std::array<std::array<GLdouble,16>,8> textureMatrices{};
+  GLboolean depthMask=0,depthTest=0,scissorTest=0,blend=0,vertexArray=0,texcoordArray=0;GLdouble clearDepth=0;std::array<GLfloat,4> clearColor{},currentColor{};
+  std::array<GLdouble,16> projection{},modelview{};std::array<GLint,8> textures{},textureDepths{};std::array<GLboolean,8> textureEnabled{};std::array<std::array<GLdouble,16>,8> textureMatrices{};
   explicit Snapshot(Gl& gl){
     glGetIntegerv(drawFramebufferBinding,&drawFbo);glGetIntegerv(readFramebufferBinding,&readFbo);glGetIntegerv(GL_DRAW_BUFFER,&drawBuffer);glGetIntegerv(GL_READ_BUFFER,&readBuffer);glGetIntegerv(GL_MATRIX_MODE,&mode);glGetIntegerv(currentProgram,&program);glGetIntegerv(activeTexture,&active);glGetIntegerv(clientActiveTexture,&client);glGetIntegerv(arrayBufferBinding,&array);glGetIntegerv(elementBufferBinding,&elements);
     glGetIntegerv(GL_VIEWPORT,viewport.data());glGetIntegerv(GL_SCISSOR_BOX,scissor.data());glGetIntegerv(GL_DEPTH_FUNC,&depthFunction);glGetBooleanv(GL_DEPTH_WRITEMASK,&depthMask);glGetBooleanv(GL_COLOR_WRITEMASK,colorMask.data());glGetDoublev(GL_DEPTH_CLEAR_VALUE,&clearDepth);depthTest=glIsEnabled(GL_DEPTH_TEST);scissorTest=glIsEnabled(GL_SCISSOR_TEST);blend=glIsEnabled(GL_BLEND);vertexArray=glIsEnabled(GL_VERTEX_ARRAY);texcoordArray=glIsEnabled(GL_TEXTURE_COORD_ARRAY);glGetIntegerv(GL_BLEND_SRC,&blendSource);glGetIntegerv(GL_BLEND_DST,&blendDestination);glGetIntegerv(GL_FRONT_FACE,&frontFace);glGetIntegerv(GL_POLYGON_MODE,polygon.data());
     glGetDoublev(GL_PROJECTION_MATRIX,projection.data());glGetDoublev(GL_MODELVIEW_MATRIX,modelview.data());
-    for(unsigned unit=0;unit<textures.size();++unit){gl.ActiveTexture(texture0+unit);glGetIntegerv(GL_TEXTURE_BINDING_2D,&textures[unit]);textureEnabled[unit]=glIsEnabled(GL_TEXTURE_2D);glGetDoublev(GL_TEXTURE_MATRIX,textureMatrices[unit].data());}gl.ActiveTexture(static_cast<GLenum>(active));noError("Capture GL state");
+    glGetIntegerv(GL_PROJECTION_STACK_DEPTH,&projectionDepth);glGetIntegerv(GL_MODELVIEW_STACK_DEPTH,&modelviewDepth);glGetIntegerv(GL_ATTRIB_STACK_DEPTH,&attributeDepth);glGetIntegerv(GL_CLIENT_ATTRIB_STACK_DEPTH,&clientAttributeDepth);glGetIntegerv(GL_SHADE_MODEL,&shadeModel);glGetFloatv(GL_COLOR_CLEAR_VALUE,clearColor.data());glGetFloatv(GL_CURRENT_COLOR,currentColor.data());
+    for(unsigned unit=0;unit<textures.size();++unit){gl.ActiveTexture(texture0+unit);glGetIntegerv(GL_TEXTURE_BINDING_2D,&textures[unit]);textureEnabled[unit]=glIsEnabled(GL_TEXTURE_2D);glGetDoublev(GL_TEXTURE_MATRIX,textureMatrices[unit].data());glGetIntegerv(GL_TEXTURE_STACK_DEPTH,&textureDepths[unit]);}gl.ActiveTexture(static_cast<GLenum>(active));noError("Capture GL state");
   }
   void matches(Gl& gl,const std::string& phase) const{
     const Snapshot after(gl);
 #define SAME(field) require(field==after.field,phase+" changed " #field)
-    SAME(drawFbo);SAME(readFbo);SAME(drawBuffer);SAME(readBuffer);SAME(viewport);SAME(scissor);SAME(mode);SAME(program);SAME(active);SAME(client);SAME(array);SAME(elements);SAME(depthFunction);SAME(depthMask);SAME(colorMask);SAME(clearDepth);SAME(depthTest);SAME(scissorTest);SAME(blend);SAME(blendSource);SAME(blendDestination);SAME(frontFace);SAME(polygon);SAME(vertexArray);SAME(texcoordArray);SAME(projection);SAME(modelview);SAME(textures);SAME(textureEnabled);SAME(textureMatrices);
+    SAME(drawFbo);SAME(readFbo);SAME(drawBuffer);SAME(readBuffer);SAME(viewport);SAME(scissor);SAME(mode);SAME(program);SAME(active);SAME(client);SAME(array);SAME(elements);SAME(depthFunction);SAME(depthMask);SAME(colorMask);SAME(clearDepth);SAME(depthTest);SAME(scissorTest);SAME(blend);SAME(blendSource);SAME(blendDestination);SAME(frontFace);SAME(polygon);SAME(vertexArray);SAME(texcoordArray);SAME(projection);SAME(modelview);SAME(textures);SAME(textureEnabled);SAME(textureMatrices);SAME(projectionDepth);SAME(modelviewDepth);SAME(attributeDepth);SAME(clientAttributeDepth);SAME(textureDepths);SAME(shadeModel);SAME(clearColor);SAME(currentColor);
 #undef SAME
     noError(phase);
   }
 };
+std::array<GLubyte,4> readPixel(Gl& gl,GLuint target){
+  GLint priorFbo=0,priorBuffer=0;glGetIntegerv(readFramebufferBinding,&priorFbo);glGetIntegerv(GL_READ_BUFFER,&priorBuffer);
+  gl.BindFramebuffer(readFramebuffer,target);glReadBuffer(colorAttachment0);
+  std::array<GLubyte,4> pixel{};glReadPixels(15,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel.data());
+  gl.BindFramebuffer(readFramebuffer,static_cast<GLuint>(priorFbo));glReadBuffer(static_cast<GLenum>(priorBuffer));
+  noError("Read external framebuffer pixel");return pixel;
+}
+ModelMatrix eyeProjection(double shift){
+  constexpr double nearPlane=.05,farPlane=220.;const double focal=1./std::tan(60.*3.14159265358979323846/360.);
+  ModelMatrix projection{};projection[0]=focal;projection[5]=focal;projection[8]=shift;projection[10]=-(farPlane+nearPlane)/(farPlane-nearPlane);projection[11]=-1;projection[14]=-2.*farPlane*nearPlane/(farPlane-nearPlane);return projection;
+}
+void testConnectionState(Gl& gl,const ExternalTargets& external,const Snapshot& before){
+  const auto originalReadTarget=readPixel(gl,external.fbos[1]);before.matches(gl,"Connection initial read-target sample");
+  std::array<ConnectionFrame,4> phases{};
+  phases[0].phase=ConnectionPhase::Tunnel;phases[0].elapsed=2.4;phases[0].tunnelProgress=.5;phases[0].flowDistance=30;phases[0].flowSpeed=16;phases[0].coverAlpha=1;
+  phases[1]=phases[0];phases[1].phase=ConnectionPhase::Light;phases[1].elapsed=5.3;phases[1].tunnelProgress=1;phases[1].flowDistance=88;phases[1].flowSpeed=24;phases[1].lightAlpha=.45;
+  phases[2]=phases[1];phases[2].phase=ConnectionPhase::Hold;phases[2].elapsed=5.9;phases[2].flowDistance=103.2;phases[2].flowSpeed=0;phases[2].lightAlpha=1;
+  phases[3]=phases[2];phases[3].phase=ConnectionPhase::Reveal;phases[3].elapsed=6.4;phases[3].lightAlpha=0;phases[3].revealProgress=.5;phases[3].coverAlpha=.5;
+  // Repeated normal/comfort draws, with distinct head-tracked eye transforms,
+  // catch leaked matrix/attribute stack entries as well as changed GL values.
+  for(unsigned repeat=0;repeat<12;++repeat)for(const auto& source:phases)for(unsigned eye=0;eye<2;++eye){
+    auto frame=source;frame.comfort=(repeat%2)!=0;
+    auto view=identity();view[12]=eye?.032:-.032;
+    const auto projection=eyeProjection(eye?.035:-.035);
+    drawConnectionFlow(frame,view,projection);
+    const auto phase="Connection phase "+std::to_string(static_cast<int>(frame.phase))+" eye "+std::to_string(eye)+" repeat "+std::to_string(repeat);
+    before.matches(gl,phase);
+    require(readPixel(gl,external.fbos[1])==originalReadTarget,phase+" modified the external read target");
+    if(frame.phase==ConnectionPhase::Hold){
+      const auto pixel=readPixel(gl,external.fbos[0]);
+      require(pixel[0]>=230&&pixel[1]>=230&&pixel[2]>=230&&pixel[3]==255,"Connection Hold must actually cover the draw target despite external masks and shader");
+    }
+    before.matches(gl,phase+" pixel verification");
+    require(gl.CheckFramebufferStatus(drawFramebuffer)==framebufferComplete&&gl.CheckFramebufferStatus(readFramebuffer)==framebufferComplete,"Connection retained complete independent external framebuffers");
+  }
+  ConnectionFrame inactive;drawConnectionFlow(inactive,identity(),identity());before.matches(gl,"Inactive connection draw");
+  inactive.phase=ConnectionPhase::Complete;drawConnectionFlow(inactive,identity(),identity());before.matches(gl,"Completed connection draw");
+  // All externally owned texture names remain valid; this renderer allocates no
+  // GPU objects of its own and must not delete the world's existing resources.
+  for(const auto texture:external.units)require(glIsTexture(texture)==GL_TRUE,"Connection deleted an external texture");
+  for(const auto texture:external.targets)require(glIsTexture(texture)==GL_TRUE,"Connection deleted a framebuffer texture");
+}
 std::shared_ptr<World> fixture(){
   auto world=std::make_shared<World>();world->extensions={"models-v1","lighting-v1"};world->lighting=LightingSettings{};world->lighting->shadow.resolution=512;world->lighting->shadow.center={0,0,0};world->lighting->shadow.extent=4;
   auto asset=std::make_shared<ModelAsset>();ModelMaterial material;material.baseColor={.6,.45,.3,1};material.metallic=0;material.roughness=.8;asset->materials.push_back(material);
@@ -130,7 +174,8 @@ void testGraphicsState(){
   // Reusing the same external targets catches resources left in another context
   // or stale bindings retained after a full world graphics lifecycle.
   models.load(*world);models.prepareScene(runtime);before.matches(gl,"Model reload and shadow pass");require(models.stats().shadowPasses==1,"Reload begins with a fresh shadow cache");models.clear();before.matches(gl,"Reload cleanup");
+  testConnectionState(gl,external,before);
   std::cout<<"GPU: "<<reinterpret_cast<const char*>(glGetString(GL_RENDERER))<<" / "<<reinterpret_cast<const char*>(glGetString(GL_VERSION))<<'\n';
 }
 }
-int main(){try{testGraphicsState();std::cout<<"Native model framebuffer, GL state, shadow cache and cleanup PASS\n";return 0;}catch(const std::exception& error){std::cerr<<"Model renderer GPU regression failed: "<<error.what()<<'\n';return 1;}}
+int main(){try{testGraphicsState();std::cout<<"Native model/connection framebuffer, GL state, shadow cache and cleanup PASS\n";return 0;}catch(const std::exception& error){std::cerr<<"Model renderer GPU regression failed: "<<error.what()<<'\n';return 1;}}

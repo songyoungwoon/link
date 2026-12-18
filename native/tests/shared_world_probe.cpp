@@ -22,7 +22,7 @@ using Clock=std::chrono::steady_clock;
 void check(bool okay,const char* reason){if(!okay)throw std::runtime_error(reason);}
 bool close(double a,double b){return std::abs(a-b)<1e-7;}
 bool close(Vec3 a,Vec3 b){return close(a[0],b[0])&&close(a[1],b[1])&&close(a[2],b[2]);}
-Value::Map viewer(Vec3 position){return {{"position",vecValue(position)},{"rotation",vecValue({0,0,0})},{"forward",vecValue({0,0,-1})},{"weaponPosition",vecValue({position[0]+.28,position[1]-.3,position[2]-.45})},{"weaponRotation",vecValue({4,12,-3})}};}
+Value::Map viewer(Vec3 position){return {{"position",vecValue(position)},{"rotation",vecValue({0,0,0})},{"forward",vecValue({0,0,-1})},{"weaponPosition",vecValue({position[0]+.28,position[1]-.3,position[2]-.45})},{"weaponForward",vecValue({0,0,-1})},{"weaponRotation",vecValue({4,12,-3})}};}
 std::size_t nodeIndex(const Runtime& runtime,const std::string& id){const auto& nodes=runtime.nodes();const auto found=std::find_if(nodes.begin(),nodes.end(),[&](const auto& item){return item.definition.id==id;});check(found!=nodes.end(),"Required authored node is missing");return static_cast<std::size_t>(found-nodes.begin());}
 std::string selectable(const Runtime& runtime,const std::string& owner){const auto parent=nodeIndex(runtime,owner);for(std::size_t index=0;index<runtime.nodes().size();++index){if(runtime.nodes()[index].definition.kind!=Kind::Element)continue;auto ancestor=runtime.nodes()[index].definition.parent;while(ancestor!=noParent){if(ancestor==parent)return runtime.nodes()[index].definition.id;ancestor=runtime.nodes().at(ancestor).definition.parent;}}throw std::runtime_error("Interactive authored binding has no Element descendant");}
 std::filesystem::path utf8Path(const std::string& text){std::u8string encoded;for(unsigned char c:text)encoded+=static_cast<char8_t>(c);return std::filesystem::path(encoded);}
@@ -39,7 +39,7 @@ int run(const std::vector<std::string>& arguments){
     for(const auto& node:world->nodes){if(!node.script.empty())++expectedBindings;if(node.script=="scripts/monster.script")monsters.emplace(static_cast<int>(node.config.at("index").number()),node.id);if(node.script=="scripts/player.script")players.emplace(static_cast<int>(node.config.at("slot").number()),node.id);if(node.script=="scripts/interaction.script")interactions.emplace(node.config.at("target").string(),node.id);if(node.script=="scripts/gather.script")gatherings.emplace(node.config.at("target").string(),node.id);}
     check(monsters.size()==12&&players.size()==8&&gatherings.size()==16,"Expanded scene must provide twelve monsters, eight players and sixteen gatherable plants");
     check(world->walk&&world->walk->min[0]<=-120&&world->walk->max[2]>=110,"Expanded walk bounds are missing");
-    runtime.setViewerState(viewer(world->eye));runtime.start();runtime.update(.02);
+    runtime.setViewerState(viewer(world->eye));runtime.start();runtime.input("spell_melee","keyboard");runtime.update(.02);
     check(runtime.activeBindings()==expectedBindings&&errors.empty(),"Authored bindings failed without a shared snapshot");
     for(const auto& [_,id]:monsters)check(!runtime.find(id).transform.visible,"Disconnected monster must be hidden");
     for(const auto& [_,id]:players)check(!runtime.find(id).transform.visible,"Disconnected avatar must be hidden");

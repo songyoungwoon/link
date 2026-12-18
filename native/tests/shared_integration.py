@@ -67,6 +67,26 @@ class Fixture(socketserver.ThreadingTCPServer):
             if self.mode=='invalid-monster-kind': state['monsters'][0]['kind']='dragon'
             if self.mode=='invalid-monster-id': state['monsters'][0]['id']='slime_24'
             if self.mode=='invalid-monster-slots': state['monsters']=[dict(id=f'slime_{index}',kind='slime',active=True,position=[0,0,0],yaw=0,hp=20,maxHp=20,attack=0,respawnIn=0) for index in range(25)]
+        if self.mode=='magic' or self.mode.startswith('invalid-magic-'):
+            state['magic']=dict(version=1,mana=64,maxMana=100,cooldowns=[dict(spell=spell,remaining=0) for spell in ['fireball','frost','lightning','heal']],
+                projectiles=[dict(id=1,owner=identity,spell='fireball',position=[0,1.4,20],direction=[0,0,-1],speed=20,remaining=1)],
+                effects=[dict(id=2,owner=identity,spell='lightning',position=[0,1.4,20],end=[0,1.4,-10],radius=.2,remaining=.2)],
+                statuses=[dict(target='slime_0',slow=.45,remaining=2)])
+            magic=state['magic']
+            if self.mode=='invalid-magic-version':magic['version']=2
+            if self.mode=='invalid-magic-mana':magic['mana']=101
+            if self.mode=='invalid-magic-cooldown-duplicate':magic['cooldowns'][1]['spell']='fireball'
+            if self.mode=='invalid-magic-cooldown-shape':magic['cooldowns'][0]['token']=SECRET
+            if self.mode=='invalid-magic-projectile-duplicate':magic['projectiles']*=2
+            if self.mode=='invalid-magic-projectile-slots':magic['projectiles']*=17
+            if self.mode=='invalid-magic-projectile-direction':magic['projectiles'][0]['direction']=[0,0,2]
+            if self.mode=='invalid-magic-projectile-position':magic['projectiles'][0]['position']=[0,65,0]
+            if self.mode=='invalid-magic-projectile-kind':magic['projectiles'][0]['spell']='heal'
+            if self.mode=='invalid-magic-effect-range':magic['effects'][0]['end']=[0,1.4,-80]
+            if self.mode=='invalid-magic-effect-radius':magic['effects'][0]['radius']=13
+            if self.mode=='invalid-magic-status-target':magic['statuses'][0]['target']='unknown'
+            if self.mode=='invalid-magic-status-slow':magic['statuses'][0]['slow']=0
+            if self.mode=='invalid-magic-extra':magic['token']=SECRET
         return state
 
 class Handler(socketserver.BaseRequestHandler):
@@ -135,7 +155,9 @@ class Handler(socketserver.BaseRequestHandler):
                     slot,record=server.live[token];record['position']=body['position'];record['yaw']=body['yaw']
                     if body['action'] is not None:
                         action=body['action']
-                        if set(action)!={'kind','target','seq'} or not isinstance(action['seq'],int) or action['seq']<=0: raise AssertionError('bad action')
+                        expected_fields={'kind','spell','direction','seq'} if action.get('kind')=='cast' else {'kind','target','seq'}
+                        if set(action)!=expected_fields or not isinstance(action['seq'],int) or action['seq']<=0: raise AssertionError('bad action')
+                        if action.get('kind')=='cast' and (action['spell']!='fireball' or action['direction']!=[0,0,-1]):raise AssertionError('bad cast')
                         server.actions.append(action)
                     state=server.snapshot(record['id'])
                 if server.mode=='state-replay': self.send(19,request,state,id=request-1);return
@@ -174,6 +196,7 @@ def main():
     assert report['unicodeNotice'] is True and server.actions
     assert all(action['kind']=='rest' and action['target']=='rest_shrine' for action in server.actions)
     report,_=fixture_case(probe,'fragmented');assert report['snapshots']>=2
+    report,server=fixture_case(probe,'magic','--magic');assert report['magicValidated'] and server.actions and server.actions[0]['kind']=='cast'
     report,server=fixture_case(probe,'exploration','--exploration','--action','gather','herb_0')
     assert report['monsterCount']==12 and report['resourceCount']==16 and report['inventoryStacks']==6 and report['actionQueued']
     assert server.actions and all(action['kind']=='gather' and action['target']=='herb_0' for action in server.actions)
@@ -182,7 +205,10 @@ def main():
     for mode in ('oversize','wrong-id','wrong-version','wrong-flags','wrong-type','missing-field','token-in-snapshot','mismatched-self','duplicate-key','unquoted-key','trailing-comma','nan-number','fail-reflection','state-replay','tick-replay',
                  'invalid-inventory-duplicate','invalid-inventory-catalog','invalid-inventory-count','invalid-inventory-fraction','invalid-inventory-boolean','invalid-inventory-zero','invalid-inventory-shape','invalid-inventory-slots',
                  'invalid-resource-duplicate','invalid-resource-id','invalid-resource-kind','invalid-resource-position','invalid-resource-height','invalid-resource-timer','invalid-resource-active','invalid-resource-shape','invalid-resource-slots',
-                 'invalid-monster-duplicate','invalid-monster-kind','invalid-monster-id','invalid-monster-slots'):
+                 'invalid-monster-duplicate','invalid-monster-kind','invalid-monster-id','invalid-monster-slots',
+                 'invalid-magic-version','invalid-magic-mana','invalid-magic-cooldown-duplicate','invalid-magic-cooldown-shape',
+                 'invalid-magic-projectile-duplicate','invalid-magic-projectile-slots','invalid-magic-projectile-direction','invalid-magic-projectile-position','invalid-magic-projectile-kind',
+                 'invalid-magic-effect-range','invalid-magic-effect-radius','invalid-magic-status-target','invalid-magic-status-slow','invalid-magic-extra'):
         report,_=fixture_case(probe,mode,'--expect-error');assert report['rejected']
     if options.server:
         script=options.server.resolve()

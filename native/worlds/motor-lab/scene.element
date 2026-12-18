@@ -1,0 +1,502 @@
+scene {
+  object motor_lab {
+    name: "LINK / MOTOR LAB";
+    component proving_ground {
+      raycast: false;
+      element track_surfaces {
+        geometry: {"type":"model","source":"models/ground.glb"};
+      }
+      element research_campus {
+        geometry: {"type":"model","source":"models/campus.glb"};
+      }
+    }
+    component crash_wall {
+      position: [0,1.1,-100];
+      rotation: [0,0,0];
+      config: {"vehicleCollider":{"size":[11,2.2,2.2],"restitution":0.08,"friction":0.7}};
+      element crash_wall_visual {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,0,0];
+        scale: [11,2.2,2.2];
+        style: "concrete";
+      }
+    }
+    component crash_rail_left {
+      position: [-7.6,0.55,-52];
+      rotation: [0,0,0];
+      config: {"vehicleCollider":{"size":[0.5,1.1,86],"restitution":0.08,"friction":0.7}};
+      element crash_rail_left_visual {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,0,0];
+        scale: [0.5,1.1,86];
+        style: "concrete";
+      }
+    }
+    component offset_barrier_left {
+      position: [-48,0.85,-53];
+      rotation: [0,-25,0];
+      config: {"vehicleCollider":{"size":[11,1.7,1.5],"restitution":0.08,"friction":0.7}};
+      element offset_barrier_left_visual {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,0,0];
+        scale: [11,1.7,1.5];
+        style: "concrete";
+      }
+    }
+    component crash_rail_right {
+      position: [7.6,0.55,-52];
+      rotation: [0,0,0];
+      config: {"vehicleCollider":{"size":[0.5,1.1,86],"restitution":0.08,"friction":0.7}};
+      element crash_rail_right_visual {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,0,0];
+        scale: [0.5,1.1,86];
+        style: "concrete";
+      }
+    }
+    component offset_barrier_right {
+      position: [48,0.85,-53];
+      rotation: [0,25,0];
+      config: {"vehicleCollider":{"size":[11,1.7,1.5],"restitution":0.08,"friction":0.7}};
+      element offset_barrier_right_visual {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,0,0];
+        scale: [11,1.7,1.5];
+        style: "concrete";
+      }
+    }
+    component test_car {
+      name: "L-01 / modular research coupe";
+      position: [0,0,8];
+      config: {"vehicle":{"mass":1200,"engineForce":8500,"brakeForce":14500,"maxSpeed":65,"reverseSpeed":12,"wheelbase":2.7,"width":2.0,"length":4.8,"track":1.74,"wheelRadius":0.34,"steerAngle":32,"grip":1.1,"drag":0.38,"rollingResistance":0.014,"boundsMin":[-200,0,-280],"boundsMax":[200,15,80],"crashStart":[0,0,-20],"brakeStart":[26,0,8],"crashHeading":0,"brakeHeading":0}};
+      component chassis {
+        position: [0,0.25,0];
+        config: {"vehiclePart":{"kind":"frame","mass":260,"strength":60000,"crumple":0.07,"detach":false,"explode":[0,0.45,0]}};
+        element chassis_visual {
+          geometry: {"type":"model","source":"models/chassis.glb"};
+        }
+      }
+      component engine {
+        position: [0,0.54,-1.12];
+        config: {"vehiclePart":{"kind":"engine","mass":190,"strength":35000,"crumple":0.14,"detach":true,"explode":[0,1.25,-0.9]}};
+        element engine_visual {
+          geometry: {"type":"model","source":"models/engine.glb"};
+        }
+      }
+      component hood {
+        position: [0,0.72,-1.18];
+        config: {"vehiclePart":{"kind":"body","mass":32,"strength":6500,"crumple":0.42,"detach":true,"explode":[0,1.65,-0.75]}};
+        element hood_visual {
+          geometry: {"type":"model","source":"models/hood.glb"};
+        }
+      }
+      component rear_deck {
+        position: [0,0.72,1.34];
+        config: {"vehiclePart":{"kind":"body","mass":36,"strength":8500,"crumple":0.35,"detach":true,"explode":[0,1.35,0.95]}};
+        element rear_deck_visual {
+          geometry: {"type":"model","source":"models/rear-deck.glb"};
+        }
+      }
+      component safety_cell {
+        position: [0,0.76,0.05];
+        config: {"vehiclePart":{"kind":"frame","mass":110,"strength":50000,"crumple":0.06,"detach":false,"explode":[0,1.3,0.1]}};
+        element safety_cell_visual {
+          geometry: {"type":"model","source":"models/cabin.glb"};
+        }
+      }
+      component cockpit {
+        position: [0,0.27,0.02];
+        config: {"vehiclePart":{"kind":"body","mass":42,"strength":30000,"crumple":0.06,"detach":false,"explode":[0,0.85,0.1]}};
+        element cockpit_visual {
+          geometry: {"type":"model","source":"models/interior.glb"};
+        }
+      }
+      component bumper_front {
+        position: [0,0.48,-2.16];
+        config: {"vehiclePart":{"kind":"body","mass":18,"strength":8000,"crumple":0.55,"detach":true,"explode":[0,0.35,-1.35]}};
+        element bumper_front_visual {
+          geometry: {"type":"model","source":"models/bumper.glb"};
+        }
+      }
+      component bumper_rear {
+        position: [0,0.48,2.16];
+        config: {"vehiclePart":{"kind":"body","mass":18,"strength":9000,"crumple":0.45,"detach":true,"explode":[0,0.35,1.35]}};
+        rotation: [0,180,0];
+        element bumper_rear_visual {
+          geometry: {"type":"model","source":"models/bumper.glb"};
+        }
+      }
+      component door_l {
+        position: [-0.88,0.58,0.05];
+        config: {"vehiclePart":{"kind":"body","mass":28,"strength":12500,"crumple":0.3,"detach":true,"explode":[-1.25,0.65,0]}};
+        element door_l_visual {
+          geometry: {"type":"model","source":"models/door.glb"};
+        }
+      }
+      component suspension_fl {
+        position: [-0.63,0.39,-1.35];
+        config: {"vehiclePart":{"kind":"suspension","mass":18,"strength":24000,"crumple":0.18,"detach":true,"explode":[-0.85,0.5,-0.4]}};
+        rotation: [0,0,180];
+        element suspension_fl_visual {
+          geometry: {"type":"model","source":"models/suspension.glb"};
+        }
+      }
+      component brake_fl {
+        position: [-0.79,0.34,-1.35];
+        config: {"vehiclePart":{"kind":"body","mass":6,"strength":30000,"crumple":0.1,"detach":true,"explode":[-1.12,0.22,-0.42]}};
+        element brake_fl_visual {
+          geometry: {"type":"model","source":"models/brake.glb"};
+        }
+      }
+      component wheel_fl {
+        position: [-0.87,0.34,-1.35];
+        config: {"vehiclePart":{"kind":"wheel","mass":22,"strength":22000,"crumple":0.12,"detach":true,"axle":"front","side":-1,"explode":[-1.55,0.2,-0.62]}};
+        element wheel_fl_visual {
+          geometry: {"type":"model","source":"models/wheel.glb"};
+        }
+      }
+      component suspension_rl {
+        position: [-0.63,0.39,1.35];
+        config: {"vehiclePart":{"kind":"suspension","mass":18,"strength":24000,"crumple":0.18,"detach":true,"explode":[-0.85,0.5,0.4]}};
+        rotation: [0,0,180];
+        element suspension_rl_visual {
+          geometry: {"type":"model","source":"models/suspension.glb"};
+        }
+      }
+      component brake_rl {
+        position: [-0.79,0.34,1.35];
+        config: {"vehiclePart":{"kind":"body","mass":6,"strength":30000,"crumple":0.1,"detach":true,"explode":[-1.12,0.22,0.42]}};
+        element brake_rl_visual {
+          geometry: {"type":"model","source":"models/brake.glb"};
+        }
+      }
+      component wheel_rl {
+        position: [-0.87,0.34,1.35];
+        config: {"vehiclePart":{"kind":"wheel","mass":22,"strength":22000,"crumple":0.12,"detach":true,"axle":"rear","side":-1,"explode":[-1.55,0.2,0.62]}};
+        element wheel_rl_visual {
+          geometry: {"type":"model","source":"models/wheel.glb"};
+        }
+      }
+      component door_r {
+        position: [0.88,0.58,0.05];
+        config: {"vehiclePart":{"kind":"body","mass":28,"strength":12500,"crumple":0.3,"detach":true,"explode":[1.25,0.65,0]}};
+        element door_r_visual {
+          geometry: {"type":"model","source":"models/door.glb"};
+        }
+      }
+      component suspension_fr {
+        position: [0.63,0.39,-1.35];
+        config: {"vehiclePart":{"kind":"suspension","mass":18,"strength":24000,"crumple":0.18,"detach":true,"explode":[0.85,0.5,-0.4]}};
+        rotation: [0,0,0];
+        element suspension_fr_visual {
+          geometry: {"type":"model","source":"models/suspension.glb"};
+        }
+      }
+      component brake_fr {
+        position: [0.79,0.34,-1.35];
+        config: {"vehiclePart":{"kind":"body","mass":6,"strength":30000,"crumple":0.1,"detach":true,"explode":[1.12,0.22,-0.42]}};
+        element brake_fr_visual {
+          geometry: {"type":"model","source":"models/brake.glb"};
+        }
+      }
+      component wheel_fr {
+        position: [0.87,0.34,-1.35];
+        config: {"vehiclePart":{"kind":"wheel","mass":22,"strength":22000,"crumple":0.12,"detach":true,"axle":"front","side":1,"explode":[1.55,0.2,-0.62]}};
+        element wheel_fr_visual {
+          geometry: {"type":"model","source":"models/wheel.glb"};
+        }
+      }
+      component suspension_rr {
+        position: [0.63,0.39,1.35];
+        config: {"vehiclePart":{"kind":"suspension","mass":18,"strength":24000,"crumple":0.18,"detach":true,"explode":[0.85,0.5,0.4]}};
+        rotation: [0,0,0];
+        element suspension_rr_visual {
+          geometry: {"type":"model","source":"models/suspension.glb"};
+        }
+      }
+      component brake_rr {
+        position: [0.79,0.34,1.35];
+        config: {"vehiclePart":{"kind":"body","mass":6,"strength":30000,"crumple":0.1,"detach":true,"explode":[1.12,0.22,0.42]}};
+        element brake_rr_visual {
+          geometry: {"type":"model","source":"models/brake.glb"};
+        }
+      }
+      component wheel_rr {
+        position: [0.87,0.34,1.35];
+        config: {"vehiclePart":{"kind":"wheel","mass":22,"strength":22000,"crumple":0.12,"detach":true,"axle":"rear","side":1,"explode":[1.55,0.2,0.62]}};
+        element wheel_rr_visual {
+          geometry: {"type":"model","source":"models/wheel.glb"};
+        }
+      }
+      component headlight_l {
+        position: [-0.67,0.69,-2.09];
+        config: {"vehiclePart":{"kind":"body","mass":2,"strength":4500,"crumple":0.1,"detach":true,"explode":[-1.0,0.7,-1.1]}};
+        element headlight_l_visual {
+          geometry: {"type":"model","source":"models/unit-box.glb"};
+          position: [0,0,0];
+          scale: [0.38,0.07,0.055];
+          style: "light";
+        }
+      }
+      component taillight_l {
+        position: [-0.67,0.69,2.09];
+        config: {"vehiclePart":{"kind":"body","mass":2,"strength":4500,"crumple":0.1,"detach":true,"explode":[-1.0,0.7,1.1]}};
+        element taillight_l_visual {
+          geometry: {"type":"model","source":"models/unit-box.glb"};
+          position: [0,0,0];
+          scale: [0.38,0.07,0.055];
+          style: "tail";
+        }
+      }
+      component sill_l {
+        position: [-0.91,0.28,0.08];
+        config: {"vehiclePart":{"kind":"body","mass":14,"strength":18000,"crumple":0.16,"detach":true,"explode":[-1.25,0.12,0]}};
+        element sill_l_visual {
+          geometry: {"type":"model","source":"models/unit-box.glb"};
+          position: [0,0,0];
+          scale: [0.085,0.12,2.1];
+          style: "dark";
+        }
+      }
+      component headlight_r {
+        position: [0.67,0.69,-2.09];
+        config: {"vehiclePart":{"kind":"body","mass":2,"strength":4500,"crumple":0.1,"detach":true,"explode":[1.0,0.7,-1.1]}};
+        element headlight_r_visual {
+          geometry: {"type":"model","source":"models/unit-box.glb"};
+          position: [0,0,0];
+          scale: [0.38,0.07,0.055];
+          style: "light";
+        }
+      }
+      component taillight_r {
+        position: [0.67,0.69,2.09];
+        config: {"vehiclePart":{"kind":"body","mass":2,"strength":4500,"crumple":0.1,"detach":true,"explode":[1.0,0.7,1.1]}};
+        element taillight_r_visual {
+          geometry: {"type":"model","source":"models/unit-box.glb"};
+          position: [0,0,0];
+          scale: [0.38,0.07,0.055];
+          style: "tail";
+        }
+      }
+      component sill_r {
+        position: [0.91,0.28,0.08];
+        config: {"vehiclePart":{"kind":"body","mass":14,"strength":18000,"crumple":0.16,"detach":true,"explode":[1.25,0.12,0]}};
+        element sill_r_visual {
+          geometry: {"type":"model","source":"models/unit-box.glb"};
+          position: [0,0,0];
+          scale: [0.085,0.12,2.1];
+          style: "dark";
+        }
+      }
+      element car_dashboard {
+        geometry: {"type":"plane","size":[0.5,0.15]};
+        position: [-0.29,1.02,-0.48];
+        text: "0 km/h / N";
+        style: "dashboard";
+        raycast: false;
+      }
+    }
+    component telemetry_controller {
+      script: "scripts/telemetry.script";
+      raycast: false;
+      element console_back {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,2.9,16.6];
+        scale: [6.1,1.9,0.12];
+        style: "dark";
+      }
+      element motor_telemetry {
+        geometry: {"type":"plane","size":[5.6,1.5]};
+        position: [0,2.9,16.51];
+        text: "MOTOR LAB / 0 km/h / GEAR 0\nDAMAGE 0% / IMPACTS 0\nIMPULSE 0 kN.s / BRAKE 0 m\nE seat | C view | R repair | B impact | T run";
+        style: "label";
+        raycast: false;
+        rotation: [0,180,0];
+      }
+    }
+    component reset_console {
+      position: [-3.7,0,12];
+      script: "scripts/button.script";
+      config: {"action":"reset"};
+      element reset_console_base {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,0.55,0];
+        scale: [0.7,1.1,0.55];
+        style: "dark";
+      }
+      element reset_console_button {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,1.15,0];
+        scale: [0.64,0.1,0.51];
+        style: "teal";
+      }
+      element reset_console_label {
+        geometry: {"type":"plane","size":[1.9,0.24]};
+        position: [0,1.37,0.29];
+        text: "RESET / REPAIR";
+        style: "label";
+        raycast: false;
+      }
+    }
+    component inspect_console {
+      position: [3.7,0,12];
+      script: "scripts/button.script";
+      config: {"action":"inspect"};
+      element inspect_console_base {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,0.55,0];
+        scale: [0.7,1.1,0.55];
+        style: "dark";
+      }
+      element inspect_console_button {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,1.15,0];
+        scale: [0.64,0.1,0.51];
+        style: "teal";
+      }
+      element inspect_console_label {
+        geometry: {"type":"plane","size":[1.9,0.24]};
+        position: [0,1.37,0.29];
+        text: "EXPLODED VIEW";
+        style: "label";
+        raycast: false;
+      }
+    }
+    component wayfinding {
+      raycast: false;
+      element world_title {
+        geometry: {"type":"plane","size":[25,1.1]};
+        position: [-35,5.3,1.78];
+        text: "M O T O R   L A B";
+        style: "label";
+        raycast: false;
+      }
+      element world_subtitle {
+        geometry: {"type":"plane","size":[23,0.6]};
+        position: [-35,4.2,1.77];
+        text: "LINK / L-01 PROVING GROUND";
+        style: "label";
+        raycast: false;
+      }
+      element start_sign {
+        geometry: {"type":"plane","size":[3.8,0.65]};
+        position: [0,1.5,13.0];
+        text: "L-01 / MODULAR RESEARCH COUPE\n1200 kg | Mechanical driving model\nSelect car or press E to enter";
+        style: "label";
+        raycast: false;
+      }
+      element crash_sign {
+        geometry: {"type":"plane","size":[10,1.1]};
+        position: [0,4,-100.05];
+        text: "01 / IMPACT LAB\nB : launch a controlled collision test";
+        style: "label";
+        raycast: false;
+      }
+      element brake_sign {
+        geometry: {"type":"plane","size":[15,1.1]};
+        position: [26,4,-231];
+        text: "02 / ACCELERATION + BRAKING\nT : automatic run | R : reset";
+        style: "label";
+        raycast: false;
+      }
+      element slalom_sign {
+        geometry: {"type":"plane","size":[7,0.6]};
+        position: [-5,2,30];
+        text: "03 / SLALOM";
+        style: "label";
+        raycast: false;
+      }
+      element loop_sign {
+        geometry: {"type":"plane","size":[10,0.6]};
+        position: [73,2,30];
+        text: "04 / HANDLING CIRCUIT";
+        style: "label";
+        raycast: false;
+      }
+      element sign_back_0 {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [0,4.1,-100.2];
+        scale: [11,1.5,0.15];
+        style: "dark";
+      }
+      element sign_back_1 {
+        geometry: {"type":"model","source":"models/unit-box.glb"};
+        position: [26,4.1,-231.2];
+        scale: [16,1.5,0.15];
+        style: "dark";
+      }
+      element slalom_cone_0 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [10,0,26.8];
+      }
+      element slalom_cone_1 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [19,0,33.2];
+      }
+      element slalom_cone_2 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [28,0,26.8];
+      }
+      element slalom_cone_3 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [37,0,33.2];
+      }
+      element slalom_cone_4 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [46,0,26.8];
+      }
+      element slalom_cone_5 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [55,0,33.2];
+      }
+      element slalom_cone_6 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [64,0,26.8];
+      }
+      element slalom_cone_7 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [73,0,33.2];
+      }
+      element slalom_cone_8 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [82,0,26.8];
+      }
+      element slalom_cone_9 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [91,0,33.2];
+      }
+      element slalom_cone_10 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [100,0,26.8];
+      }
+      element slalom_cone_11 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [109,0,33.2];
+      }
+      element impact_cone_m10_m1 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [-5.8,0,-10];
+      }
+      element impact_cone_m10_1 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [5.8,0,-10];
+      }
+      element impact_cone_m40_m1 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [-5.8,0,-40];
+      }
+      element impact_cone_m40_1 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [5.8,0,-40];
+      }
+      element impact_cone_m70_m1 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [-5.8,0,-70];
+      }
+      element impact_cone_m70_1 {
+        geometry: {"type":"model","source":"models/cone.glb"};
+        position: [5.8,0,-70];
+      }
+    }
+  }
+}

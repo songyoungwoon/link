@@ -8,7 +8,7 @@ option(LINK_OPENXR "Build Windows PC VR support with the bundled OpenXR loader" 
 find_package(Threads REQUIRED)
 
 add_library(link_core
-  native/src/core.cpp native/src/text.cpp native/src/loader.cpp native/src/model.cpp native/src/lighting.cpp native/src/environment.cpp
+  native/src/vr_browser.cpp native/src/vehicle.cpp native/src/connection.cpp native/src/core.cpp native/src/text.cpp native/src/loader.cpp native/src/model.cpp native/src/lighting.cpp native/src/environment.cpp
   native/src/vr.cpp native/src/particles.cpp native/src/script.cpp native/src/runtime.cpp native/src/navigation.cpp native/src/walk.cpp native/src/remote.cpp native/src/shared.cpp)
 target_include_directories(link_core PUBLIC native/include)
 target_link_libraries(link_core PUBLIC Threads::Threads)
@@ -48,7 +48,7 @@ if(WIN32)
     add_library(link_xr native/src/xr_stub.cpp)
     target_link_libraries(link_xr PUBLIC link_core)
   endif()
-  add_executable(LINK native/src/desktop.cpp native/src/textures.cpp native/src/model_renderer.cpp)
+  add_executable(LINK native/src/vr_browser_renderer.cpp native/src/connection_renderer.cpp native/src/desktop.cpp native/src/textures.cpp native/src/model_renderer.cpp)
   target_compile_definitions(LINK PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
   target_link_libraries(LINK PRIVATE link_core link_xr opengl32 gdi32 user32 comctl32 shell32 windowscodecs ole32)
   add_custom_command(TARGET LINK POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -85,6 +85,24 @@ if(WIN32)
 endif()
 
 enable_testing()
+add_executable(link_vr_browser_tests native/tests/vr_browser_tests.cpp)
+target_link_libraries(link_vr_browser_tests PRIVATE link_core)
+add_test(NAME link_vr_browser_model COMMAND link_vr_browser_tests)
+set_tests_properties(link_vr_browser_model PROPERTIES TIMEOUT 30)
+add_executable(link_vehicle_tests native/tests/vehicle_tests.cpp)
+target_link_libraries(link_vehicle_tests PRIVATE link_core)
+target_compile_definitions(link_vehicle_tests PRIVATE LINK_SOURCE_DIR="${CMAKE_SOURCE_DIR}/native")
+add_test(NAME link_vehicle_dynamics COMMAND link_vehicle_tests)
+set_tests_properties(link_vehicle_dynamics PROPERTIES TIMEOUT 30)
+add_executable(link_connection_tests native/tests/connection_tests.cpp)
+target_link_libraries(link_connection_tests PRIVATE link_core)
+add_test(NAME link_connection_timeline COMMAND link_connection_tests)
+set_tests_properties(link_connection_timeline PROPERTIES TIMEOUT 30)
+add_executable(link_nexus_tests native/tests/nexus_tests.cpp)
+target_link_libraries(link_nexus_tests PRIVATE link_core)
+target_compile_definitions(link_nexus_tests PRIVATE LINK_SOURCE_DIR="${CMAKE_SOURCE_DIR}/native")
+add_test(NAME link_nexus_world COMMAND link_nexus_tests)
+set_tests_properties(link_nexus_world PROPERTIES TIMEOUT 30)
 add_executable(link_lighting_tests native/tests/lighting_tests.cpp)
 target_link_libraries(link_lighting_tests PRIVATE link_core)
 add_test(NAME link_lighting_contract COMMAND link_lighting_tests)
@@ -107,6 +125,8 @@ add_test(NAME link_shared_runtime COMMAND link_shared_runtime_tests)
 set_tests_properties(link_shared_runtime PROPERTIES TIMEOUT 30)
 add_executable(link_shared_world_probe native/tests/shared_world_probe.cpp)
 target_link_libraries(link_shared_world_probe PRIVATE link_core)
+add_executable(link_magic_world_probe native/tests/magic_world_probe.cpp)
+target_link_libraries(link_magic_world_probe PRIVATE link_core)
 add_executable(link_npc_travel_probe native/tests/npc_travel_probe.cpp)
 target_link_libraries(link_npc_travel_probe PRIVATE link_core)
 add_executable(link_shared_probe native/tests/shared_probe.cpp)
@@ -145,6 +165,15 @@ if(WIN32)
     endif()
   endif()
   if(Python3_Interpreter_FOUND)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/../link-game/server/asterfall.py")
+      add_test(NAME link_magic_world COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/native/tests/magic_world_integration.py"
+        --probe "$<TARGET_FILE:link_magic_world_probe>"
+        --server "${CMAKE_SOURCE_DIR}/../link-game/server/asterfall.py"
+        --worlds "${CMAKE_SOURCE_DIR}/../link-game/worlds"
+        --output "${CMAKE_BINARY_DIR}/magic-world-qa/report.json")
+      set_tests_properties(link_magic_world PROPERTIES TIMEOUT 60)
+    endif()
     add_test(NAME link_npc_travel_transport COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_SOURCE_DIR}/native/tests/npc_travel_integration.py"
       --probe "$<TARGET_FILE:link_npc_travel_probe>")
@@ -164,12 +193,22 @@ if(WIN32)
         --executable "$<TARGET_FILE:LINK>" --runtime "$<TARGET_FILE:link_xr_test_runtime>"
         --output "${CMAKE_BINARY_DIR}/xr-synthetic-qa")
       set_tests_properties(link_openxr_synthetic PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+      add_test(NAME link_vehicle_openxr COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/native/tests/vehicle_vr_integration.py"
+        --executable "$<TARGET_FILE:LINK>" --runtime "$<TARGET_FILE:link_xr_test_runtime>"
+        --output "${CMAKE_BINARY_DIR}/vehicle-xr-qa")
+      set_tests_properties(link_vehicle_openxr PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+      add_test(NAME link_vr_browser_openxr COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/native/tests/vr_browser_integration.py"
+        --executable "$<TARGET_FILE:LINK>" --runtime "$<TARGET_FILE:link_xr_test_runtime>"
+        --layout-probe "$<TARGET_FILE:link_vr_browser_tests>" --output "${CMAKE_BINARY_DIR}/vr-browser-qa")
+      set_tests_properties(link_vr_browser_openxr PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     endif()
   endif()
 endif()
 
 if(WIN32)
-  add_executable(link_model_renderer_tests native/tests/model_renderer_tests.cpp native/src/model_renderer.cpp)
+  add_executable(link_model_renderer_tests native/tests/model_renderer_tests.cpp native/src/model_renderer.cpp native/src/connection_renderer.cpp)
   target_link_libraries(link_model_renderer_tests PRIVATE link_core opengl32 gdi32 user32 windowscodecs ole32)
   target_compile_definitions(link_model_renderer_tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   add_test(NAME link_model_graphics_state COMMAND link_model_renderer_tests)

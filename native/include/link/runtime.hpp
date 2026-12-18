@@ -2,6 +2,7 @@
 #include "core.hpp"
 #include "script.hpp"
 #include "particles.hpp"
+#include "vehicle.hpp"
 namespace linkworld {
 struct ModelPlayback { std::string clip;double time=0,speed=1;bool loop=true,playing=false; };
 struct RuntimeNode { NodeDefinition definition; Transform transform; Value::Map state; StylePatch overrideStyle; ModelPlayback animation; };
@@ -14,6 +15,7 @@ public:
   Runtime(const Runtime&)=delete; Runtime& operator=(const Runtime&)=delete;
   void start(); void update(double seconds);
   std::string interact(const std::string& elementId);
+  bool hasInteraction(const std::string& elementId) const;
   // Browser-originated semantic press; requires input-v1 and an active onInput handler.
   bool input(const std::string& action,const std::string& source="keyboard");
   const World& world() const;
@@ -23,10 +25,16 @@ public:
   Material material(std::size_t index) const;
   Value::Map storage(const std::string& bindingId) const;
   std::size_t activeBindings() const;
+  VehicleSimulation* vehicle() noexcept;
+  const VehicleSimulation* vehicle() const noexcept;
+  void setVehicleInput(VehicleInput);
+  Value vehicleState() const;
+  bool vehicleAction(const std::string& action);
   const ParticleEngine* particleEngine() const noexcept;
   std::size_t particleCount() const;
   using ActionSink=std::function<bool(const std::string&,Value::Map)>;
   void setSharedState(Value::Map snapshot);
+  const Value::Map* sharedState() const noexcept;
   void setViewerState(Value::Map viewer);
   void setActionSink(ActionSink sink);
   std::map<std::string,std::string> takeTextChanges();
@@ -39,6 +47,8 @@ private:
   std::map<std::string,std::string> textChanges_;
   bool started_=false,simulationFailed_=false;
   std::unique_ptr<ParticleEngine> particles_;
+  std::unique_ptr<VehicleSimulation> vehicle_;
+  VehicleInput vehicleInput_;
   std::size_t phaseSteps_=262144;
   std::uint32_t randomState_=0x4C494E4B;
   void beginPhase(); void endPhase(double);

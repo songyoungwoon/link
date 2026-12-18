@@ -6,6 +6,16 @@
 using namespace linkworld;
 void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 void testSharedRuntime(){
+    {
+      auto world=std::make_shared<World>();world->extensions={"shared-state-v1","input-v1"};NodeDefinition node;node.id="caster";node.kind=Kind::Component;node.script="cast.script";world->nodes={node};
+      world->programs["cast.script"]=parseScript(R"(on onStart(ctx){store spell="fireball";} on onInput(ctx,event){if(event.action=="spell_2"){spell="frost";} if(event.action=="primary"){let viewer=ctx.getViewer();ctx.sendAction("cast",{spell:spell,direction:viewer.weaponForward});}})","cast.script");
+      Runtime caster(world);caster.start();std::size_t casts=0;
+      caster.setActionSink([&](const std::string& kind,Value::Map payload){check(kind=="cast"&&payload.size()==2&&payload.at("spell").string()=="frost"&&payload.at("direction")==vecValue({0,0,-1}),"Semantic magic must send intent and trusted viewer direction only");++casts;return true;});
+      check(!caster.hasInteraction("caster"),"Input-only bindings must not consume object selection");
+      check(caster.input("spell_2","keyboard")&&caster.input("primary","controller")&&casts==1,"Keyboard spell selection and controller primary share the Script bridge");
+      check(!caster.input("raw_key")&&!caster.input("primary","external"),"Magic does not expose arbitrary keys or device sources");
+    }
+
     auto world=std::make_shared<World>();world->extensions={"shared-state-v1"};
     NodeDefinition controller;controller.id="controller";controller.kind=Kind::Component;controller.script="game.script";
     NodeDefinition plaque;plaque.id="hud";plaque.kind=Kind::Element;plaque.parent=0;plaque.geometry.type=Geometry::Type::Plane;plaque.text="Connecting";

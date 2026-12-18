@@ -31,6 +31,11 @@ void runtimeReject(const std::string& expression,const std::string& description,
 
 void testScript() {
   using namespace linkworld;
+  ScriptInstance angles(parseScript("on onStart(ctx){store right=atan2(1,0);store left=atan2(-1,0);store back=atan2(0,-1);store zero=atan2(0,0);}","angles.script"),nullApi);
+  angles.invoke("onStart",{context()});
+  check(std::abs(angles.storage().at("right").number()-1.5707963267948966)<1e-12&&std::abs(angles.storage().at("left").number()+1.5707963267948966)<1e-12&&std::abs(angles.storage().at("back").number()-3.141592653589793)<1e-12&&angles.storage().at("zero").number()==0,"atan2 quadrants use radians and zero remains finite");
+  runtimeReject("atan2(1)","atan2 requires two coordinates","argument count");
+  runtimeReject("atan2(true,1)","atan2 coordinates must be numbers","number");
   auto expressionProgram=parseScript(R"(
     // Operators are typed, and logical evaluation short-circuits.
     on onStart(ctx) {

@@ -6,7 +6,7 @@
 extensions: ["input-v1"];
 ```
 
-A game using shared server state can declare both `"shared-state-v1"` and `"input-v1"`. Existing v0.1 documents and LINK resource transfers keep their current format. This profile is experimental and currently defines one action, `menu`.
+A game using shared server state can declare both `"shared-state-v1"` and `"input-v1"`. Existing v0.1 documents and LINK resource transfers keep their current format. This experimental profile defines `menu`, `primary`, `spell_1` through `spell_4`, `spell_melee`, and `spell_next`. Worlds decide what to do with each semantic intent.
 
 ## Script event
 
@@ -27,7 +27,7 @@ on onInput(ctx,event) {
 
 | Field | Current values |
 | --- | --- |
-| `event.action` | `"menu"` |
+| `event.action` | `"menu"`, `"primary"`, `"spell_1"`…`"spell_4"`, `"spell_melee"`, `"spell_next"` |
 | `event.phase` | `"pressed"` |
 | `event.source` | `"keyboard"` or `"controller"` |
 
@@ -42,3 +42,12 @@ The native browser calls `Runtime::input("menu","keyboard")` or `Runtime::input(
 Each input callback has a 65,536-step allowance, and all callbacks for one input event share a 262,144-step allowance. Existing Script storage, state, call and API budgets still apply. Errors retain their node, Script binding and `onInput` lifecycle diagnostics; other active bindings continue within the remaining event allowance.
 
 The event contains semantic intent only. It includes no raw key stream, session token or network handle. Dispatching it does not send a server action automatically. Opening a local panel does not require a server round trip; its displayed HP, equipment and progression can still come from `ctx.getSharedState()`. This profile does not expose hand joints or implement gesture recognition.
+
+
+## Casting and ability selection
+
+Desktop keys `1`–`4` select a spell, `0` selects melee, and `F` emits `primary`. The Quest Touch left thumbstick click emits `spell_next`. A right-controller trigger press that does not select an interactive world object emits `primary`; interactive objects keep their `onInteract` route. Desktop clicks on non-interactive scenery also emit `primary`. Holding a key does not repeat a spell action.
+
+All routes require viewport/application focus and a prepared world; controller input also requires XR focus and head tracking. The browser Home/search panel, connection transition, and photo viewer consume their own input. The game Script can further block casting while its inventory is open or the character is down. `ctx.getViewer().weaponForward` is the normalized controller aim direction in VR, and the camera forward direction on desktop. It contains no network credential or device handle.
+
+For the cooperative RPG, Script sends `ctx.sendAction("cast",{spell:"fireball",direction:ctx.getViewer().weaponForward})`. Sending intent does not grant MP, damage, a hit, or a reward. Those decisions belong to the server.

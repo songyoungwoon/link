@@ -29,13 +29,16 @@ struct Runtime::Binding {
 };
 Runtime::Runtime(std::shared_ptr<const World> world,LogFn log):world_(std::move(world)),log_(std::move(log)) {
   viewer_=Value::Map{{"position",vecValue({0,1.65,0})},{"rotation",vecValue({0,0,0})},{"forward",vecValue({0,0,-1})},
-    {"weaponPosition",vecValue({.28,1.35,-.55})},{"weaponRotation",vecValue({0,0,0})}};
+    {"weaponForward",vecValue({0,0,-1})},{"weaponPosition",vecValue({.28,1.35,-.55})},{"weaponRotation",vecValue({0,0,0})}};
 
   if(std::find(world_->extensions.begin(),world_->extensions.end(),"particles-v1")!=world_->extensions.end()) particles_=std::make_unique<ParticleEngine>(*world_);
   for(const auto& definition:world_->nodes) {
     if(index_.contains(definition.id))throw Error(definition.location,"Duplicate runtime ID: "+definition.id);
     index_.emplace(definition.id,nodes_.size());
     nodes_.push_back({definition,definition.transform,definition.state,{},{}});
+  }
+  if(std::find(world_->extensions.begin(),world_->extensions.end(),"vehicle-v1")!=world_->extensions.end()) {
+    vehicle_=std::make_unique<VehicleSimulation>(*world_);vehicle_->apply(nodes_);
   }
   for(std::size_t i=0;i<nodes_.size();++i) {
     const auto& definition=nodes_[i].definition;
@@ -88,6 +91,7 @@ void Runtime::update(double seconds) {
   beginPhase();
   for(auto& binding:bindings_)if(binding->active)invoke(*binding,"onUpdate",{binding->context,delta});
   endPhase(delta);
+  if(vehicle_){vehicle_->update(delta,vehicleInput_);vehicle_->apply(nodes_);}
 }
 std::string Runtime::interact(const std::string& elementId) {
   auto found=index_.find(elementId);if(found==index_.end())throw std::runtime_error("No clicked node: "+elementId);
@@ -105,8 +109,18 @@ std::string Runtime::interact(const std::string& elementId) {
   }
   return elementId;
 }
+bool Runtime::hasInteraction(const std::string& elementId) const {
+  const auto found=index_.find(elementId);if(found==index_.end())return false;
+  auto node=found->second;while(node!=noParent){
+    const auto binding=std::find_if(bindings_.begin(),bindings_.end(),[node](const auto& b){return b->node==node;});
+    if(binding!=bindings_.end())return (*binding)->active&&(*binding)->instance->hasHook("onInteract");
+    node=nodes_[node].definition.parent;
+  }
+  return false;
+}
 bool Runtime::input(const std::string& action,const std::string& source) {
-  if(!started_||action!="menu"||(source!="keyboard"&&source!="controller")||
+  static const std::set<std::string> actions{"menu","primary","spell_1","spell_2","spell_3","spell_4","spell_melee","spell_next"};
+  if(!started_||!actions.contains(action)||(source!="keyboard"&&source!="controller")||
      std::find(world_->extensions.begin(),world_->extensions.end(),"input-v1")==world_->extensions.end())return false;
   const Value event=Value::Map{{"action",action},{"phase","pressed"},{"source",source}};
   bool delivered=false;
@@ -116,6 +130,28 @@ bool Runtime::input(const std::string& action,const std::string& source) {
   }
   endPhase(0);
   return delivered;
+}
+VehicleSimulation* Runtime::vehicle() noexcept{return vehicle_.get();}
+const VehicleSimulation* Runtime::vehicle() const noexcept{return vehicle_.get();}
+void Runtime::setVehicleInput(VehicleInput input){vehicleInput_=input;}
+Value Runtime::vehicleState() const {
+  if(!vehicle_)return Value::Map{{"available",false}};
+  const auto& t=vehicle_->telemetry();Value::Array parts;
+  for(const auto& part:vehicle_->parts())parts.emplace_back(Value::Map{{"id",part.id},{"kind",part.kind},{"mass",part.mass},{"damage",part.damage},{"detached",part.detached}});
+  return Value::Map{{"available",true},{"position",vecValue(t.position)},{"heading",t.heading},{"speed",t.speed},{"speedKph",t.speedKph},
+    {"rpm",t.engineRpm},{"engineRpm",t.engineRpm},{"gear",t.gear},{"steeringDegrees",t.steeringDegrees},{"throttle",t.throttle},{"brake",t.brake},
+    {"mass",t.mass},{"damage",t.damage},{"elapsed",t.elapsed},{"distance",t.distance},{"impacts",static_cast<double>(t.impacts)},
+    {"detachedParts",static_cast<double>(t.detachedParts)},{"lastImpactSpeedKph",t.lastImpactSpeedKph},{"lastImpulse",t.lastImpulse},
+    {"peakDecelerationG",t.peakDecelerationG},{"brakingDistance",t.brakingDistance},{"parts",std::move(parts)}};
+}
+bool Runtime::vehicleAction(const std::string& action){
+  if(!vehicle_)return false;
+  if(action=="reset"){vehicle_->reset();vehicleInput_={};vehicle_->apply(nodes_);return true;}
+  if(action=="inspect"){
+    if(vehicle_->telemetry().speedKph>.72)return false;
+    vehicleInput_={};vehicle_->setExploded(!vehicle_->exploded());vehicle_->apply(nodes_);return true;
+  }
+  return false;
 }
 const World& Runtime::world()const{return *world_;}
 const std::vector<RuntimeNode>& Runtime::nodes()const{return nodes_;}
@@ -132,6 +168,7 @@ std::size_t Runtime::particleCount() const {
   return total;
 }
 void Runtime::setSharedState(Value::Map snapshot){validateState(snapshot);sharedState_=std::move(snapshot);}
+const Value::Map* Runtime::sharedState() const noexcept {return sharedState_?&*sharedState_:nullptr;}
 void Runtime::setViewerState(Value::Map viewer){validateState(viewer);viewer_=std::move(viewer);}
 void Runtime::setActionSink(ActionSink sink){actionSink_=std::move(sink);}
 std::map<std::string,std::string> Runtime::takeTextChanges(){auto result=std::move(textChanges_);textChanges_.clear();return result;}
@@ -219,6 +256,13 @@ Value Runtime::api(std::size_t bindingIndex,const std::string& method,const std:
     if(speed<=0||speed>4)throw std::runtime_error("Animation speed must be greater than zero and at most 4");
     if(node.animation.clip==name&&node.animation.playing&&node.animation.loop==loop&&node.animation.speed==speed)return true;
     node.animation={name,0,speed,loop,true};return true;
+  }
+  if(method=="getVehicle"||method=="vehicleAction"){
+    if(!vehicle_)throw std::runtime_error("Vehicle API requires the vehicle-v1 extension");
+    if(method=="getVehicle"){countArgs(args,0,0);return vehicleState();}
+    countArgs(args,1,1);const auto& action=args[0].string();
+    if(action!="reset"&&action!="inspect")throw std::runtime_error("Unknown vehicle action: "+action);
+    return vehicleAction(action);
   }
   if(method=="getSharedState"){
     countArgs(args,0,0);return sharedState_?Value(*sharedState_):Value();

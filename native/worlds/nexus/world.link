@@ -1,0 +1,14 @@
+world {
+  version: "0.1";
+  id: "nexus";
+  name: "LINK / NEXUS";
+  elements: "scene.element";
+  style: "appearance.style";
+  scripts: ["scripts/intro.script","scripts/orbit.script","scripts/packet.script","scripts/gate.script"];
+  extensions: ["models-v1","lighting-v1"];
+  entry: {"position":[0,1.65,23],"target":[0,7,-18]};
+  environment: {"background":"#030913","grid":false,"fog":{"color":"#030913","start":125,"end":245},"lighting":{"sunDirection":[-0.4,0.8,0.55],"sunColor":"#B4D8F4","sunIntensity":0.9,"skyColor":"#6596CF","groundColor":"#0C172D","ambientIntensity":0.6,"exposure":0.95,"environmentMap":"lighting/lattice-sky.hdr","environmentIntensity":0.18,"shadow":{"enabled":false},"points":[{"position":[0,5,-14],"color":"#2BCDF4","intensity":14,"range":16},{"position":[-13,8,-3],"color":"#7754CB","intensity":20,"range":18}]}};
+  walk: {"min":[-20,0,-26],"max":[20,4,25],"eyeHeight":1.65,"speed":3.4};
+  views: [{"name":"Arrival","position":[0,1.65,23],"target":[0,7,-18]},{"name":"At the threshold","position":[0,1.65,-8],"target":[0,9,-18]},{"name":"The Lattice","position":[17,3,7],"target":[-2,7,-18]}];
+  portals: [{"id":"nexus_portal","address":"/hello-world","position":[0,2,-18],"size":[5,4,1.2]}];
+}

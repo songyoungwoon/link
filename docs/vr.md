@@ -38,9 +38,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test
 
 [LINK_VR_START.cmd](../LINK_VR_START.cmd)는 `build/vr/Release/LINK.exe --vr`를 실행합니다. 먼저 빌드가 필요하며, 도우미의 `-Fresh`로 새 CMake 구성을 요청할 수 있습니다.
 
-최신 기본 빌드를 사용한다면 [LINK_START.cmd](../LINK_START.cmd)로 기존 홈 화면을 열고, 원하는 월드에 접속한 뒤 **F8**로 VR을 시작할 수도 있습니다.
+최신 기본 빌드에서는 [LINK_START.cmd](../LINK_START.cmd)로 홈 화면을 연 뒤 **F8**을 누르면 홈 자체를 VR로 엽니다. 월드에 접속하기 전부터 주소 입력과 공간 선택을 헤드셋 안에서 할 수 있습니다.
 
-`--vr`로 시작합니다. `--open`을 생략하면 작은 걷기·클릭 예제 `vr-room`을 엽니다.
+`--vr`만 지정하면 월드를 생성하지 않고 **VR 브라우저 홈**에서 시작합니다. `--open`을 함께 지정하면 해당 세계를 엽니다.
 
 ```powershell
 .\build\vr\Release\LINK.exe --vr
@@ -56,12 +56,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test
 
 | 옵션 | 의미 |
 | --- | --- |
-| `--vr` | VR 모드로 시작; 주소 생략 시 `vr-room` |
+| `--vr` | VR 모드로 시작; 주소 생략 시 브라우저 홈 |
 | `--vr-turn snap` 또는 `smooth` | 회전 방식; 기본 `snap` |
 | `--vr-snap-angle 30`, `45`, `90` | snap 한 번의 회전각; 기본 45도 |
 | `--vr-turn-speed 90` | smooth 회전 속도(도/초); 0 초과 360 이하, 기본 90 |
 | `--vr-check report.json` | OpenXR 시스템·그래픽·세션 준비를 검사하고 JSON 기록; 프레임 제출 없음 |
-| `--vr-smoke report.json` | 월드를 열어 짧은 세션·프레임 제출 검사 후 JSON 기록 |
+| `--vr-smoke report.json` | 홈 또는 `--open`으로 지정한 세계에서 짧은 프레임 제출 검사 후 JSON 기록 |
+| `--vr-browser-smoke report.json` | VR 홈·주소 입력·세계 이동을 검사하는 합성 런타임용 진단 |
 
 예를 들어 smooth 회전을 선택하고 속도를 낮춰 시작하려면:
 
@@ -71,9 +72,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test
 
 메뉴 입력은 [input-v1](input-v1.md)의 `onInput`으로 전달합니다. 버튼은 놓았다 다시 눌러야 재입력되며, 입력 포커스·추적을 잃은 동안에는 전달하지 않습니다. 이번 버전은 컨트롤러 입력을 구현하며 맨손 추적·제스처 판정은 포함하지 않습니다.
 
+## VR 홈·검색 화면
+
+`LINK_VR_START.cmd`를 실행하거나 일반 홈에서 **F8**을 누릅니다. LINK 로고, 주소 입력창, **Enter LINK**, 흑룡이 전시회·Room A·Room B·Motor Lab 바로가기가 헤드셋 안의 패널에 표시됩니다.
+
+1. 컨트롤러 광선으로 주소창을 가리키고 트리거를 눌러 가상 키보드를 엽니다.
+2. `link://local/room-a`나 `link://서버IP:포트/세계이름`을 입력하고 **Open** 또는 키보드의 **Enter**를 선택합니다. 월드 이름만 입력하면 로컬 주소로 보완합니다. 일반 인터넷 검색 엔진을 호출하지 않습니다.
+3. 세계 안에서는 **오른쪽 스틱을 누르거나 PC의 F6**을 눌러 브라우저 패널을 엽니다. **Home**, **Reload**, 주소 입력, **Resume**, **Exit VR**을 사용할 수 있습니다.
+4. **Home**과 **실행 중지**는 세계만 종료하고 VR 홈으로 돌아옵니다. **Exit VR**, **F8**, Quest의 오른쪽 **B**는 VR을 종료합니다.
+
+브라우저 패널이 열린 동안 세계의 걷기·회전·차량 입력·트리거 상호작용을 차단합니다. 실제 머리 추적은 계속 반영합니다. 주소창은 가상 키보드와 PC 키보드를 지원하며 **Ctrl+L**로 입력을 시작할 수 있습니다. 가상 키보드는 링크 주소에 필요한 영문·숫자·기호를 제공합니다. 잘못된 주소나 연결 실패는 패널에 표시하고, 로딩 중에는 **Cancel**로 취소할 수 있습니다.
+
+브라우저 홈과 입력 패널은 브라우저가 소유하며, 접속한 세계의 Script가 브라우저의 주소 입력이나 버튼에 접근하지 않습니다.
+
 ## 작은 VR 예제
 
-기본 `link://local/vr-room`은 고정된 방과 바닥·벽 표식, 중앙의 빛 구체로 구성한 작은 확인용 월드입니다. 왼쪽 stick으로 천천히 이동하고 중앙 구체를 광선으로 가리킨 뒤 trigger를 누르면 색과 발광이 바뀝니다. 오른쪽 프레임의 포탈은 로컬 `hello-world`로 이어집니다. `walk`와 기존 Script 상호작용을 그대로 사용합니다.
+직접 주소를 입력해 여는 `link://local/vr-room`은 고정된 방과 바닥·벽 표식, 중앙의 빛 구체로 구성한 작은 확인용 월드입니다. 왼쪽 stick으로 천천히 이동하고 중앙 구체를 광선으로 가리킨 뒤 trigger를 누르면 색과 발광이 바뀝니다. 오른쪽 프레임의 포탈은 로컬 `hello-world`로 이어집니다. `walk`와 기존 Script 상호작용을 그대로 사용합니다.
 
 ## 조작과 월드 이동
 
@@ -82,20 +96,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test
 | 헤드셋 | 머리 방향과 위치 추적 |
 | 왼쪽 thumbstick | 머리가 향하는 수평 방향을 기준으로 전후·좌우 이동 |
 | 오른쪽 thumbstick 좌우 | 선택한 snap 또는 smooth 회전 |
+| 오른쪽 thumbstick 누르기 | 브라우저 패널 열기·닫기 |
+| **F6** | VR 브라우저 패널 열기 |
 | 왼쪽 또는 오른쪽 컨트롤러 광선 + trigger | 가리킨 Element에 기존 Script 상호작용 전달 |
 | 왼쪽 **Y** | `input-v1` 월드의 메뉴 토글 입력. ASTERFALL에서는 스테이터스 열기·닫기 |
 | 오른쪽 **B** | VR 종료 |
 | 왼쪽 **X** 또는 오른쪽 **A** | 현재 월드의 `entry`를 기준으로 시점 다시 맞추기 |
 | **Tab** | PC 뷰포트에서 같은 메뉴 입력. 주소 입력 중에는 전달하지 않음 |
 | **F8** | VR 시작·종료 |
-| **F9** | 현재 월드의 `entry`를 기준으로 시점 다시 맞추기 |
+| **F9** | 세계에서는 `entry`로 시점 재정렬, 브라우저 패널에서는 바라보는 방향으로 패널 배치 |
 | 데스크톱 메뉴 | VR 시작·종료, 시점 다시 맞추기, Snap·Smooth 선택 |
 
 왼쪽 stick의 인공 이동은 `walk`가 있는 월드에서만 동작합니다. `walk`가 없는 관찰 월드는 실제 머리 위치 이동과 회전을 사용합니다. 회전은 실제 머리 위치를 중심으로 적용합니다. 입력 포커스나 머리 추적을 잃으면 인공 이동·회전·선택을 중지하며 snap은 stick을 중립으로 되돌린 뒤 다시 입력합니다. 컨트롤러의 위치 추적만 잠시 끊겼을 때에는 광선 선택을 멈추고, 활성 스틱·메뉴·종료·재정렬 버튼은 계속 처리합니다. 머리 방향을 기준으로 하는 이동과 버튼은 컨트롤러의 추적 위치를 요구하지 않습니다.
 
 최신 OpenXR API 경로에서는 바닥 기준 `STAGE` 공간을 우선 사용하고, 사용할 수 없으면 `LOCAL`로 전환합니다. 런타임이 요청한 API 버전을 지원하지 않아 OpenXR 1.0으로 다시 연결하는 경우에는 `LOCAL`을 사용합니다. 바닥 기준이 없는 `LOCAL`에서는 월드의 `walk.eyeHeight`, 없으면 1.65m를 눈높이로 근사해 머리·양쪽 눈·컨트롤러 pose를 같은 기준으로 보정합니다. 실제 바닥 높이와 재정렬을 기기에서 확인하세요. 물리적으로 움직인 머리 위치를 월드의 `walk` 상자로 강제 이동시키지 않습니다.
 
-주소 입력·홈·F5·개발자 도구·메뉴는 데스크톱 창에서 조작합니다. 주소 변경·포탈·reload는 VR을 유지하면서 새 월드의 `entry`로 기준을 다시 맞춥니다. **홈** 또는 **실행 중지**는 VR을 종료합니다. VR 모드를 종료해도 일반 브라우저로 월드를 계속 다룰 수 있습니다.
+주소 입력·홈·새로 고침은 VR 브라우저 패널에서 조작할 수 있습니다. 주소 변경·포탈·reload는 VR을 유지하면서 새 월드의 `entry`로 기준을 다시 맞춥니다. **홈** 또는 **실행 중지**는 VR 홈으로 돌아오며, 세션은 유지합니다. 개발자 도구는 데스크톱 창에서 엽니다. VR을 종료한 뒤에도 일반 브라우저로 월드를 계속 다룰 수 있습니다.
 
 ### 헤드셋 안내가 가리거나 컨트롤러가 반응하지 않을 때
 
@@ -149,7 +165,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test
 
 `--vr-check`는 OpenXR 초기화와 HMD 시스템 조회, 그래픽 요구 사항·세션·swapchain 준비를 시도하고 바로 정리합니다. 준비된 HMD가 필요하지만 월드나 눈별 프레임을 렌더링하지 않으므로 영상 출력의 증거가 아닙니다.
 
-`--vr-smoke`는 `--vr`를 포함하며, 주소를 주지 않으면 `vr-room`을 엽니다. 최대 40초 동안 렌더링 가능한 프레임 120개 제출을 목표로 하며, 성공 판정에는 추적된 머리 pose 표본과 입력 포커스를 받은 프레임(`focusedInputFrames > 0`)도 필요합니다. 두 진단 옵션은 한 번에 하나만 사용합니다. 성공은 종료 코드 0, 검사 실패는 2입니다.
+`--vr-smoke`는 `--vr`를 포함하며, 주소를 주지 않으면 VR 홈을 엽니다. 최대 40초 동안 렌더링 가능한 프레임 120개 제출을 목표로 하며, 성공 판정에는 추적된 머리 pose 표본과 입력 포커스를 받은 프레임(`focusedInputFrames > 0`)도 필요합니다. 두 진단 옵션은 한 번에 하나만 사용합니다. 성공은 종료 코드 0, 검사 실패는 2입니다.
 
 JSON의 `passed`와 `failure`, 제출·추적·입력 포커스 표본 수를 함께 확인하세요. `sessionState`·`inputFocused`·`inputState`로 세션과 입력 포커스를, `headTracked`·`leftStickActive`·`rightStickActive`로 추적과 stick 준비 상태를 확인합니다. `locomotionAvailable`은 월드에 `walk`가 있는지를 나타냅니다. `syntheticRuntime:true`는 합성 런타임 결과입니다. `headsetFramesVerified`는 capability 검사와 합성 런타임에서 `false`이며, `humanComfortVerified`는 항상 `false`입니다. 실제 런타임의 smoke가 성공해도 사람이 헤드셋을 착용해 영상·추적·컨트롤러·편안함을 확인하는 절차가 남습니다.
 
@@ -158,7 +174,7 @@ JSON의 `passed`와 `failure`, 제출·추적·입력 포커스 표본 수를 �
 - Quest 3에서 양쪽 눈의 영상, 머리를 돌릴 때의 방향, 위치 추적과 실제 크기를 확인합니다.
 - 양쪽 컨트롤러의 광선과 trigger 선택이 기존 Script 상호작용에 전달되는지 확인합니다.
 - thumbstick 이동과 snap·smooth 회전, 머리 위치를 중심으로 한 회전이 예상대로 동작하는지 확인합니다.
-- 포탈·reload에서는 VR 세션을 유지한 채 새 월드가 보이는지, 홈에서는 세션과 월드 자원이 정리되는지 확인합니다.
+- 포탈·reload에서는 VR 세션을 유지한 채 새 월드가 보이는지, 홈에서는 세션은 유지되고 월드 자원만 정리되는지 확인합니다. VR 종료 시에는 UI 텍스처와 OpenXR 자원도 정리되는지 확인합니다.
 - Link 해제·입력 포커스 상실·VR 종료 후 일반 화면과 다시 VR 진입을 확인합니다.
 - 사용한 헤드셋, 연결 방식, 활성 런타임, GPU·드라이버, 테스트한 월드와 결과를 함께 기록합니다.
 

@@ -1,0 +1,13 @@
+world {
+  version: "0.1";
+  id: "motor-lab";
+  name: "LINK / MOTOR LAB";
+  elements: "scene.element";
+  style: "appearance.style";
+  scripts: ["scripts/telemetry.script","scripts/button.script"];
+  extensions: ["models-v1","lighting-v1","vehicle-v1","input-v1"];
+  entry: {"position":[4.6,1.65,14.5],"target":[0,0.7,8]};
+  environment: {"background":"#B1CAD3","grid":false,"fog":{"color":"#B1CAD3","start":240,"end":480},"lighting":{"sunDirection":[-0.45,0.7,0.55],"sunColor":"#FFF0D8","sunIntensity":2.7,"skyColor":"#B3CEE3","groundColor":"#637768","ambientIntensity":0.38,"exposure":1.0,"environmentMap":"lighting/daylight.hdr","environmentIntensity":0.45,"shadow":{"enabled":true,"resolution":2048,"center":[0,1,-45],"extent":90,"bias":0.0005,"normalBias":0.007}}};
+  walk: {"min":[-190,0,-270],"max":[190,4,70],"eyeHeight":1.65,"speed":4.5};
+  views: [{"name":"L-01 arrival","position":[4.6,1.65,14.5],"target":[0,0.7,8]},{"name":"Engineering view","position":[3.7,2.5,10.6],"target":[0,0.8,8]},{"name":"Impact laboratory","position":[15,8,-81],"target":[0,0.5,-98]},{"name":"Proving ground","position":[66,42,60],"target":[30,0,-100]}];
+}

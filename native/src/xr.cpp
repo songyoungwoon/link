@@ -128,13 +128,13 @@ struct OpenXrSession::Impl {
   XrSpace appSpace=XR_NULL_HANDLE,viewSpace=XR_NULL_HANDLE;
   XrActionSet actionSet=XR_NULL_HANDLE;
   XrAction aimAction=XR_NULL_HANDLE,selectAction=XR_NULL_HANDLE,clickAction=XR_NULL_HANDLE;
-  XrAction stickAction=XR_NULL_HANDLE,exitAction=XR_NULL_HANDLE,recenterAction=XR_NULL_HANDLE,menuAction=XR_NULL_HANDLE,hapticAction=XR_NULL_HANDLE;
+  XrAction stickAction=XR_NULL_HANDLE,exitAction=XR_NULL_HANDLE,recenterAction=XR_NULL_HANDLE,menuAction=XR_NULL_HANDLE,browserMenuAction=XR_NULL_HANDLE,spellNextAction=XR_NULL_HANDLE,hapticAction=XR_NULL_HANDLE;
   std::array<XrPath,2> handPaths{XR_NULL_PATH,XR_NULL_PATH};
   std::array<XrSpace,2> aimSpaces{XR_NULL_HANDLE,XR_NULL_HANDLE};
   std::array<bool,2> previousSelect{false,false},previousAnalogSelect{false,false};
-  std::array<bool,2> previousExit{false,false},previousRecenter{false,false},previousMenu{false,false};
+  std::array<bool,2> previousExit{false,false},previousRecenter{false,false},previousMenu{false,false},previousBrowserMenu{false,false},previousSpellNext{false,false};
   std::array<bool,2> selectArmed{false,false},clickArmed{false,false};
-  std::array<bool,2> exitArmed{false,false},recenterArmed{false,false},menuArmed{false,false};
+  std::array<bool,2> exitArmed{false,false},recenterArmed{false,false},menuArmed{false,false},browserMenuArmed{false,false},spellNextArmed{false,false};
   std::array<EyeChain,2> chains;
   std::array<XrView,2> views{};
   XrSessionState state=XR_SESSION_STATE_UNKNOWN;
@@ -146,8 +146,8 @@ struct OpenXrSession::Impl {
   Frame frame;
 
   void resetInput() noexcept {
-    previousSelect={};previousAnalogSelect={};previousExit={};previousRecenter={};previousMenu={};
-    selectArmed={};clickArmed={};exitArmed={};recenterArmed={};menuArmed={};
+    previousSelect={};previousAnalogSelect={};previousExit={};previousRecenter={};previousMenu={};previousBrowserMenu={};previousSpellNext={};
+    selectArmed={};clickArmed={};exitArmed={};recenterArmed={};menuArmed={};browserMenuArmed={};spellNextArmed={};
   }
   void requireOwner() const {
     if(owner!=std::this_thread::get_id())throw std::runtime_error("OpenXR: use the session on its owning WGL thread.");
@@ -250,6 +250,8 @@ void OpenXrSession::Impl::createActions() {
   createAction(exitAction,"exit_vr","Leave VR",XR_ACTION_TYPE_BOOLEAN_INPUT);
   createAction(recenterAction,"recenter","Recenter world",XR_ACTION_TYPE_BOOLEAN_INPUT);
   createAction(menuAction,"menu_action","World menu",XR_ACTION_TYPE_BOOLEAN_INPUT);
+  createAction(browserMenuAction,"browser_menu","LINK browser panel",XR_ACTION_TYPE_BOOLEAN_INPUT);
+  createAction(spellNextAction,"spell_next","Next spell",XR_ACTION_TYPE_BOOLEAN_INPUT);
   createAction(hapticAction,"haptic","Selection feedback",XR_ACTION_TYPE_VIBRATION_OUTPUT);
   const std::vector<std::pair<XrAction,const char*>> touch{
     {aimAction,"/user/hand/left/input/aim/pose"},{aimAction,"/user/hand/right/input/aim/pose"},
@@ -257,6 +259,8 @@ void OpenXrSession::Impl::createActions() {
     {stickAction,"/user/hand/left/input/thumbstick"},{stickAction,"/user/hand/right/input/thumbstick"},
     {exitAction,"/user/hand/right/input/b/click"},
     {menuAction,"/user/hand/left/input/y/click"},
+    {browserMenuAction,"/user/hand/right/input/thumbstick/click"},
+    {spellNextAction,"/user/hand/left/input/thumbstick/click"},
     {recenterAction,"/user/hand/left/input/x/click"},{recenterAction,"/user/hand/right/input/a/click"},
     {hapticAction,"/user/hand/left/output/haptic"},{hapticAction,"/user/hand/right/output/haptic"}
   };
@@ -511,7 +515,7 @@ void OpenXrSession::Impl::syncInput() {
     const bool clickActive=click.isActive==XR_TRUE;
     const float value=analogActive?std::clamp(select.currentState,0.0f,1.0f):0.0f;
     const bool clicked=clickActive&&click.currentState==XR_TRUE;
-    input.selectValue=clicked?1.0f:value;
+    input.selectActive=analogActive;input.selectValue=clicked?1.0f:value;
     const bool usable=input.active&&input.aim.valid()&&input.aim.positionTracked&&input.aim.orientationTracked;
     // Each bound source must observe its own active neutral sample. An inactive
     // or nonfinite channel cannot arm a different source that later returns held.
@@ -541,7 +545,7 @@ void OpenXrSession::Impl::syncInput() {
       if(!down)armed=true;
       const bool edge=armed&&down&&!previous;previous=down;return edge;
     };
-    const auto exitState=booleanState(exitAction),recenterState=booleanState(recenterAction),menuState=booleanState(menuAction);
+    const auto exitState=booleanState(exitAction),recenterState=booleanState(recenterAction),menuState=booleanState(menuAction),browserMenuState=booleanState(browserMenuAction),spellNextState=booleanState(spellNextAction);
     // Keep independent latches even when another hand already requested an edge.
     const bool exitPressed=pressed(exitState,exitArmed[hand],previousExit[hand]);
     const bool recenterPressed=pressed(recenterState,recenterArmed[hand],previousRecenter[hand]);
@@ -549,6 +553,10 @@ void OpenXrSession::Impl::syncInput() {
     frame.exitPressed=frame.exitPressed||exitPressed;
     frame.recenterPressed=frame.recenterPressed||recenterPressed;
     frame.menuPressed=frame.menuPressed||menuPressed;
+    const bool browserPressed=pressed(browserMenuState,browserMenuArmed[hand],previousBrowserMenu[hand]);
+    frame.browserMenuPressed=frame.browserMenuPressed||browserPressed;
+    const bool nextSpell=pressed(spellNextState,spellNextArmed[hand],previousSpellNext[hand]);
+    frame.spellNextPressed=frame.spellNextPressed||nextSpell;
   }
 }
 

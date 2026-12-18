@@ -1,0 +1,47 @@
+// World-local materialization. Ground and viewer remain stationary.
+on onStart(ctx) {
+ store elapsed = 0;
+ store finished = false;
+ ctx.setState({ready:false,phase:0});
+ ctx.setTransform("portal_inner",{scale:[.86,.86,.86]});
+ ctx.setStyle("portal_outer_model",{opacity:.035});
+ ctx.setStyle("portal_inner_model",{opacity:.025});
+ ctx.setStyle("nexus_cosmos",{opacity:.04});
+ ctx.setStyle("planet_orbit_model",{opacity:.04});
+ ctx.setStyle("arrival_eyebrow",{opacity:0});
+ ctx.setStyle("arrival_title",{opacity:0});
+ ctx.setStyle("arrival_subtitle",{opacity:0});
+ for (let i of range(7)) {
+  ctx.setStyle("beacon_light_m1_" + str(i),{emission:0,opacity:.15});
+  ctx.setStyle("beacon_light_1_" + str(i),{emission:0,opacity:.15});
+ }
+}
+on onUpdate(ctx,deltaSeconds) {
+ if (!finished) {
+  elapsed = min(6,elapsed + deltaSeconds);
+  let phase = min(1,elapsed / 6);
+  let eased = phase * phase * (3 - 2 * phase);
+  let distant = min(1,max(0,(elapsed - .4) / 3.8));
+  let outer = min(1,max(0,(elapsed - 1.2) / 4.2));
+  let inner = min(1,max(0,(elapsed - .7) / 4.6));
+  let title = min(1,max(0,(elapsed - 2.0) / 2.8));
+  let size = .86 + .14 * eased;
+  ctx.setTransform("portal_inner",{scale:[size,size,size]});
+  ctx.setStyle("portal_outer_model",{opacity:.035 + .965 * outer});
+  ctx.setStyle("portal_inner_model",{opacity:.025 + .975 * inner});
+  ctx.setStyle("nexus_cosmos",{opacity:.04 + .96 * distant});
+  ctx.setStyle("planet_orbit_model",{opacity:.04 + .96 * distant});
+  ctx.setStyle("arrival_eyebrow",{opacity:title * .9});
+  ctx.setStyle("arrival_title",{opacity:title * .96});
+  ctx.setStyle("arrival_subtitle",{opacity:title * .82});
+  ctx.setTransform("arrival_signal",{position:[0,.045,24 - 43 * eased]});
+  ctx.setStyle("arrival_signal",{opacity:.7 * (1 - phase)});
+  for (let i of range(7)) {
+   let light = min(1,max(0,(elapsed - i * .5) / .9));
+   ctx.setStyle("beacon_light_m1_" + str(i),{emission:light,opacity:.15 + .85 * light});
+   ctx.setStyle("beacon_light_1_" + str(i),{emission:light,opacity:.15 + .85 * light});
+  }
+  ctx.setState({ready:phase >= 1,phase:phase});
+  if (phase >= 1) { finished = true; }
+ }
+}

@@ -1,0 +1,19 @@
+// Live measurements from the native fixed-step mechanical simulation.
+on onStart(ctx) { store elapsed = .12; }
+on onUpdate(ctx, deltaSeconds) {
+ elapsed = elapsed + deltaSeconds;
+ if (elapsed >= .12) {
+  elapsed = 0;
+  let car = ctx.getVehicle();
+  let speed = abs(car.speedKph);
+  let roundedSpeed = speed - speed % 1;
+  let damage = car.damage * 100;
+  let roundedDamage = damage - damage % 1;
+  let impulse = car.lastImpulse / 1000;
+  let roundedImpulse = impulse - impulse % 1;
+  let braking = car.brakingDistance;
+  let roundedBraking = braking - braking % .1;
+  ctx.setText("motor_telemetry", "MOTOR LAB / " + str(roundedSpeed) + " km/h / GEAR " + str(car.gear) + "\nDAMAGE " + str(roundedDamage) + "% / IMPACTS " + str(car.impacts) + "\nIMPULSE " + str(roundedImpulse) + " kN.s / BRAKE " + str(roundedBraking) + " m\nE seat | C view | R repair | B impact | T run");
+  ctx.setText("car_dashboard", str(roundedSpeed) + " km/h  /  " + str(car.gear));
+ }
+}

@@ -37,6 +37,7 @@ public:
     // active is the action's isActive flag, not an inference from a tracked pose.
     bool active=false;
     Pose aim;
+    bool selectActive=false; // Finite analog pedal channel; independent of aim pose tracking.
     float selectValue=0;
     bool selectDown=false,selectPressed=false,selectReleased=false;
     std::array<float,2> thumbstick{0,0};
@@ -54,7 +55,7 @@ public:
     Pose head;
     std::array<Eye,2> eyes;
     std::array<Hand,2> hands; // 0: left, 1: right.
-    bool exitPressed=false,recenterPressed=false,menuPressed=false;
+    bool exitPressed=false,recenterPressed=false,menuPressed=false,browserMenuPressed=false,spellNextPressed=false;
   };
 
   OpenXrSession();

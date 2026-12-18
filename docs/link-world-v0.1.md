@@ -97,3 +97,8 @@ HDR 소스는 최대 8 MiB·각 축 2,048픽셀·총 2,097,152픽셀이고 그�
 ## npc-travel-v1 서버 간 NPC 이동
 
 `extensions:["npc-travel-v1"]`은 같은 ID의 NPC가 협력 서버의 포탈을 통과해 다른 LINK 주소로 이동하는 실험 프로파일입니다. 서버가 ID·상태·소유권을 인계하고 브라우저는 현재 세계의 NPC를 로컬 모델로 표현합니다. NPC 이동에 따라 사용자 카메라를 움직이거나 주소를 자동 전환하지 않습니다. 두 서버와 각 세계가 이 프로파일을 지원해야 하며, 기존 공유 RPG 세션과는 별도 프로파일입니다. [규격과 검증 범위](npc-travel-v1.md)를 참고하세요.
+
+
+## vehicle-v1 차량 확장
+
+`extensions:["vehicle-v1"]`은 차량 Component의 `config.vehicle`, 부품 Component의 `config.vehiclePart`, 고정 장애물 Component의 `config.vehicleCollider`를 활성화합니다. 이 세 가지 네이티브 구성은 Script 바인딩 없이도 사용할 수 있으며, 일반 `config`의 Script 요구 조건은 유지합니다. 차량의 계기판·리셋·조립 검사는 `ctx.getVehicle()`과 `ctx.vehicleAction()`으로 연결합니다. 단위·필드·예산·평면 차량 모델의 범위는 [vehicle-v1](vehicle-v1.md)을 따릅니다.

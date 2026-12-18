@@ -151,6 +151,33 @@ void exploration(const Value::Map& map){
       required(resource,"active").boolean();position(resource,true);number(resource,"respawnIn",0,86400);}
   }
 }
+bool spellKind(const std::string& value){return value=="fireball"||value=="frost"||value=="lightning"||value=="heal";}
+Vec3 magicPosition(const Value& value){
+  const auto p=valueVec3(value);if(p[0]<-160||p[0]>160||p[1]<0||p[1]>64||p[2]<-180||p[2]>150)fail("Shared LINK magic position is outside its flight bounds.");return p;
+}
+void magic(const Value::Map& map,const std::set<std::string>& monsterIds){
+  const auto found=map.find("magic");if(found==map.end())return;const auto& state=found->second.map();
+  keys(state,{"version","mana","maxMana","cooldowns","projectiles","effects","statuses"});number(state,"version",1,1,true);
+  const auto maximum=number(state,"maxMana",1,1000000000);number(state,"mana",0,maximum);
+  const auto& cooldowns=required(state,"cooldowns").array();if(cooldowns.size()!=4)fail("Shared LINK magic requires four cooldown slots.");
+  std::set<std::string> spells;for(const auto& item:cooldowns){const auto& c=item.map();keys(c,{"spell","remaining"});const auto name=text(c,"spell",16);if(!spellKind(name)||!spells.insert(name).second)fail("Shared LINK has an invalid or duplicate spell.");number(c,"remaining",0,30);}
+  const auto& projectiles=required(state,"projectiles").array();if(projectiles.size()>16)fail("Shared LINK projectile budget exceeded.");
+  std::set<double> ids;for(const auto& item:projectiles){const auto& p=item.map();keys(p,{"id","owner","spell","position","direction","speed","remaining"});
+    const auto id=number(p,"id",1,integerLimit,true);if(!ids.insert(id).second)fail("Shared LINK projectile ids must be unique.");text(p,"owner",64);
+    const auto spell=text(p,"spell",16);if(spell!="fireball"&&spell!="frost")fail("Shared LINK projectile spell is unsupported.");
+    magicPosition(required(p,"position"));const auto direction=valueVec3(required(p,"direction"));const auto norm=std::hypot(direction[0],direction[1],direction[2]);
+    if(!std::isfinite(norm)||std::abs(norm-1)>.01)fail("Shared LINK projectile direction must be normalized.");number(p,"speed",.1,100);number(p,"remaining",0,30);
+  }
+  const auto& effects=required(state,"effects").array();if(effects.size()>16)fail("Shared LINK spell effect budget exceeded.");ids.clear();
+  for(const auto& item:effects){const auto& e=item.map();keys(e,{"id","owner","spell","position","end","radius","remaining"});
+    const auto id=number(e,"id",1,integerLimit,true);if(!ids.insert(id).second)fail("Shared LINK effect ids must be unique.");text(e,"owner",64);if(!spellKind(text(e,"spell",16)))fail("Shared LINK effect spell is unsupported.");
+    const auto a=magicPosition(required(e,"position")),b=magicPosition(required(e,"end"));if(std::hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])>40)fail("Shared LINK spell beam exceeds its range.");number(e,"radius",0,12);number(e,"remaining",0,30);
+  }
+  const auto& statuses=required(state,"statuses").array();if(statuses.size()>12)fail("Shared LINK status budget exceeded.");std::set<std::string> targets;
+  for(const auto& item:statuses){const auto& status=item.map();keys(status,{"target","slow","remaining"});const auto target=text(status,"target",32);
+    if(!monsterIds.contains(target)||!targets.insert(target).second)fail("Shared LINK status target is invalid or duplicated.");number(status,"slow",.05,1);number(status,"remaining",0,30);
+  }
+}
 void player(const Value::Map& map){
   keys(map,{"id","slot","active","name","position","yaw","hp","maxHp","level","xp","gold","weapon","kills","quest","attack","respawn"});
   const bool active=required(map,"active").boolean();text(map,"id",64,!active);text(map,"name",128,!active);number(map,"slot",0,7,true);pose(map);
@@ -159,7 +186,7 @@ void player(const Value::Map& map){
   const auto weapon=text(map,"weapon",16);if(weapon!="starter"&&weapon!="iron"&&weapon!="star")fail("Shared LINK snapshot weapon is unsupported.");
 }
 Value::Map snapshot(const Value::Map& map,const std::string& playerId){
-  constexpr std::array<std::string_view,8> fields{"tick","time","self","players","monsters","notice","inventory","resources"};
+  constexpr std::array<std::string_view,9> fields{"tick","time","self","players","monsters","notice","inventory","resources","magic"};
   for(const auto* field:{"tick","time","self","players","monsters","notice"})required(map,field);
   for(const auto& [key,value]:map){(void)value;if(std::find(fields.begin(),fields.end(),key)==fields.end())fail("Shared LINK returned an unexpected snapshot shape.");}
   number(map,"tick",0,integerLimit,true);number(map,"time",0,integerLimit);text(map,"notice",4096,true);exploration(map);
@@ -174,7 +201,7 @@ Value::Map snapshot(const Value::Map& map,const std::string& playerId){
     if((kind!="slime"&&kind!="wolf"&&kind!="golem"&&kind!="warden")||!indexedId(id,kind+"_")||!monsterIds.insert(id).second)fail("Shared LINK snapshot has invalid monster identities.");
     required(m,"active").boolean();pose(m,true);const auto maximum=number(m,"maxHp",1,1000000000);number(m,"hp",0,maximum);number(m,"attack",0,integerLimit,true);number(m,"respawnIn",0,86400);
   }
-  return map;
+  magic(map,monsterIds);return map;
 }
 // NPC observation is deliberately independent from the RPG player contract.
 // The server owns simulation and transfer. Scripts only present local model slots.
@@ -373,8 +400,14 @@ SharedSession::~SharedSession(){stop();}
 void SharedSession::updatePose(Vec3 position,double yaw){if(impl_->profile==SharedProfile::NpcTravel)return;if(!std::isfinite(yaw)||std::abs(yaw)>1000000||std::any_of(position.begin(),position.end(),[](double n){return !std::isfinite(n)||std::abs(n)>1000000;}))throw std::invalid_argument("Shared LINK pose must be finite and bounded.");std::lock_guard lock(impl_->mutex);impl_->position=position;impl_->yaw=yaw;impl_->suppliedPose=true;}
 bool SharedSession::sendAction(const std::string& kind,Value::Map payload){
   if(impl_->profile==SharedProfile::NpcTravel)return false;
-  if(kind!="attack"&&kind!="equip"&&kind!="rest"&&kind!="claim"&&kind!="gather")throw std::invalid_argument("Shared LINK action kind is unsupported.");
-  const auto found=payload.find("target");if(payload.size()!=1||found==payload.end()||!std::holds_alternative<std::string>(found->second.data)||!textOkay(found->second.string(),128))throw std::invalid_argument("Shared LINK action requires one bounded target.");
+  if(kind=="cast"){
+    if(payload.size()!=2||!payload.contains("spell")||!payload.contains("direction")||!std::holds_alternative<std::string>(payload.at("spell").data)||!spellKind(payload.at("spell").string()))throw std::invalid_argument("Shared LINK cast requires a supported spell and direction.");
+    const auto direction=valueVec3(payload.at("direction"));const auto norm=std::hypot(direction[0],direction[1],direction[2]);
+    if(!std::isfinite(norm)||std::abs(norm-1)>.01)throw std::invalid_argument("Shared LINK cast direction must be normalized.");
+  }else{
+    if(kind!="attack"&&kind!="equip"&&kind!="rest"&&kind!="claim"&&kind!="gather")throw std::invalid_argument("Shared LINK action kind is unsupported.");
+    const auto found=payload.find("target");if(payload.size()!=1||found==payload.end()||!std::holds_alternative<std::string>(found->second.data)||!textOkay(found->second.string(),128))throw std::invalid_argument("Shared LINK action requires one bounded target.");
+  }
   std::lock_guard lock(impl_->mutex);if(impl_->stopped||impl_->worker.get_stop_token().stop_requested()||impl_->actions.size()>=actionLimit||impl_->nextAction>static_cast<std::uint64_t>(integerLimit))return false;
   payload.emplace("kind",kind);payload.emplace("seq",static_cast<double>(impl_->nextAction++));impl_->actions.push_back(std::move(payload));return true;
 }

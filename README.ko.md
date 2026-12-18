@@ -99,7 +99,7 @@ ctest --preset release
 
 ## Windows PC VR (실험적)
 
-OpenXR 모드로 Windows PC에서 기존 LINK 세계를 렌더링하고 Quest Link·Air Link로 연결한 헤드셋에서 봅니다. `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`로 별도 빌드한 뒤 [LINK_VR_START.cmd](LINK_VR_START.cmd)로 `build/vr`의 작은 `vr-room` 예제를 엽니다. **F8**로 VR을 켜고 끄며 **F9**로 시점을 다시 맞춥니다. 최신 기본 빌드의 일반 `LINK_START.cmd`에서도 월드를 연 뒤 **F8**로 VR을 시작할 수 있습니다. World Standards v0.1과 LINK TCP는 그대로 유지합니다. [VR 설정·조작·진단 안내](docs/vr.md)를 참고하세요. Quest 3와 Air Link에서 기존 공간의 VR 사용은 사용자 실기기 확인을 마쳤으며, 새로운 게임의 실기기 성능은 별도로 확인합니다. 합성 런타임 검사는 실기기 검증과 구분합니다.
+OpenXR 모드로 Windows PC에서 기존 LINK 세계를 렌더링하고 Quest Link·Air Link로 연결한 헤드셋에서 봅니다. `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`로 별도 빌드한 뒤 [LINK_VR_START.cmd](LINK_VR_START.cmd)로 **브라우저 홈 자체를 VR로 엽니다**. 컨트롤러 광선과 가상 키보드로 주소를 입력하거나 세계를 선택합니다. 세계 안에서 **오른쪽 스틱을 누르면** 브라우저 패널이 열리며, 홈으로 돌아와도 VR 연결은 유지합니다. **F8**은 VR 시작·종료, **F6**은 패널 열기, **F9**는 시점 재정렬입니다. 최신 기본 빌드에서는 일반 홈 화면에서도 **F8**로 VR을 시작할 수 있습니다. World Standards v0.1과 LINK TCP는 그대로 유지합니다. [VR 설정·조작·진단 안내](docs/vr.md)를 참고하세요. Quest 3와 Air Link에서 기존 공간의 VR 사용은 사용자 실기기 확인을 마쳤으며, 새로운 게임의 실기기 성능은 별도로 확인합니다. 합성 런타임 검사는 실기기 검증과 구분합니다.
 
 ## LAN으로 다른 컴퓨터의 세계 열기
 
@@ -125,9 +125,9 @@ python .\link_server.py --host 0.0.0.0 --port 8000 --worlds "C:\LINK\worlds"
 
 ## 탐색과 상호작용
 
-홈 중앙에는 **LINK**와 주소 입력창, **흑룡이 전시회·Room A·Room B** 바로가기가 있습니다. 주소를 입력하고 **Enter**를 누르거나 바로가기를 선택합니다. 세계에 들어가면 간결한 상단 주소바 아래로 공간이 펼쳐집니다.
+홈 중앙에는 **LINK**와 주소 입력창, **Enter LINK** 버튼, **흑룡이 전시회·Room A·Room B·Motor Lab** 바로가기가 있습니다. **Enter LINK**를 누르면 데이터의 흐름을 통과하고 끝의 빛 속에서 NEXUS에 도착합니다. 기본 연결 연출은 약 6.9초이며 목적지 준비가 더 걸리면 빛 속에서 기다립니다. **Esc**로 홈으로 돌아갈 수 있습니다. [접속 경험 안내](docs/connection-experience.md)를 참고하거나, 다른 공간의 주소를 입력하고 **Enter**를 누릅니다. 세계에 들어가면 간결한 상단 주소바 아래로 공간이 펼쳐집니다.
 
-**Ctrl+L**로 주소를 선택하고 **F5**로 문서를 다시 읽어 실행 상태를 초기화합니다. **F12**는 기본으로 숨겨진 개발자 도구를 열고 닫으며, 검사기와 실행 로그를 확인할 수 있습니다. **Esc**는 로딩을 취소하거나 큰 사진을 닫습니다.
+**Ctrl+L**로 주소를 선택하고 **F5**로 문서를 다시 읽어 실행 상태를 초기화합니다. **F12**는 기본으로 숨겨진 개발자 도구를 열고 닫으며, 검사기와 실행 로그를 확인할 수 있습니다. **Esc**는 연결 연출·로딩을 취소하거나 큰 사진을 닫습니다.
 
 | 상황 | 조작 |
 | --- | --- |
@@ -155,6 +155,7 @@ python .\link_server.py --host 0.0.0.0 --port 8000 --worlds "C:\LINK\worlds"
 | 세계 | 주소 | 살펴볼 동작 |
 | --- | --- | --- |
 | **흑룡이 전시회** | `link://local/heukryong` | 사진 복도를 걷고 더블클릭으로 사진을 연 뒤 끝의 포탈에 들어갑니다. |
+| NEXUS | `link://local/nexus` | 색의 데이터 흐름과 끝의 빛을 통과한 뒤 디지털 세계에 도착합니다. 궤도 구조물과 Hello World로 이어지는 게이트를 탐험합니다. [입장 가이드](docs/nexus.md). |
 | Hello World | `link://local/hello-world` | 복도 끝 포탈을 넘어 우주 광장에 발을 내딛습니다. 행성과 별 아래, 거대한 고리와 입체 글자를 향해 걸으며 첫 지평선을 탐험합니다. |
 | [AFTERLIGHT · 오후의 방](docs/afterlight.md) | `link://local/afterlight` | 미리 계산한 오후빛이 드는 작은 방을 걷고 책을 열거나 스탠드를 켭니다. |
 | [PARTICLE LIFE](docs/particle-life.md) | `link://local/particle-life` | 이미지 없이 이웃 반응·에너지·제한된 증식과 원천 이동을 관찰하는 입자 실험실입니다. |
@@ -196,3 +197,9 @@ NPC가 협력하는 LINK 서버 사이를 이동하고, 각 브라우저가 같�
 `image/**`의 개인 사진 원본과 `native/worlds/heukryong/assets/**`의 표시용 사본은 **Apache 2.0 적용 대상에서 제외**하며, 별도의 [사진 자산 이용 조건](ASSET_LICENSE.md)을 따릅니다. 해당 조건은 포함된 LINK 데모의 빌드·실행·시험·관람을 위해 사진을 함께 제공하는 것을 허용하며, 사진의 일반적인 재사용을 허락하는 것은 아닙니다.
 
 Apache 2.0은 LINK 명칭·로고의 일반적인 상표 사용 권한을 부여하지 않습니다. [LICENSE](LICENSE) 제6조를 따릅니다.
+
+## Motor Lab 차량 실험실
+
+홈의 **Motor Lab** 또는 `link://local/motor-lab`에서 부품별로 조립된 스포츠카를 운전하고, 가속·제동 및 충돌 시험을 진행할 수 있습니다. `vehicle-v1`은 질량·구동력·타이어 접지력과 부품별 손상을 계산하는 평면 차량 모델입니다. Element로 조립하고 Script로 계기판을 갱신하며 Style로 재질을 지정합니다.
+
+[실험실 실행·조작](docs/motor-lab.md) · [차량 제작 규격과 계산 범위](docs/vehicle-v1.md)

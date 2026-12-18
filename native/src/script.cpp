@@ -33,10 +33,10 @@ const std::map<std::string,std::vector<std::string>> hookParameters={
   {"onStart",{"ctx"}}, {"onUpdate",{"ctx","deltaSeconds"}},
   {"onInteract",{"ctx","event"}}, {"onInput",{"ctx","event"}}, {"onDestroy",{"ctx"}}
 };
-const std::set<std::string> builtinNames={"min","max","abs","clamp","mix","len","range","sqrt","sin","cos",
+const std::set<std::string> builtinNames={"min","max","abs","clamp","mix","len","range","sqrt","sin","cos","atan2",
   "vadd","vsub","vmul","dot","normalize","length","str"};
 const std::set<std::string> apiNames={"getState","setState","getTransform","setTransform","find","setStyle","clearStyle","log",
-  "spawnParticle","removeParticle","setParticle","getParticle","particleIds","neighbors","particleCount","random","getSharedState","sendAction","getViewer","setText","playAnimation","stopAnimation"};
+  "spawnParticle","removeParticle","setParticle","getParticle","particleIds","neighbors","particleCount","random","getSharedState","sendAction","getViewer","getVehicle","vehicleAction","setText","playAnimation","stopAnimation"};
 constexpr std::size_t maxForEachItems=2048;
 bool reserved(const std::string& name) {
   return name=="ctx" || name=="deltaSeconds" || name=="event" || name=="true" || name=="false" || name=="null" ||
@@ -422,7 +422,7 @@ struct ScriptInstance::Impl {
         }
         const auto& name=expression.text;
         const std::size_t arity=(name=="clamp" || name=="mix")?3:
-          (name=="min" || name=="max" || name=="vadd" || name=="vsub" || name=="vmul" || name=="dot")?2:1;
+          (name=="min" || name=="max" || name=="vadd" || name=="vsub" || name=="vmul" || name=="dot" || name=="atan2")?2:1;
         if(arguments.size()!=arity) throw Error(expression.location,"wrong argument count for builtin '"+name+"'");
         if(name=="str") {
           const auto result=std::holds_alternative<std::string>(arguments[0].data)?arguments[0].string():arguments[0].display();
@@ -466,6 +466,7 @@ struct ScriptInstance::Impl {
           return finite(std::sqrt(a),expression.location);
         }
         const double b=arguments[1].number();
+        if(name=="atan2") return finite(std::atan2(a,b),expression.location);
         if(name=="min") return std::min(a,b);
         if(name=="max") return std::max(a,b);
         const double c=arguments[2].number();

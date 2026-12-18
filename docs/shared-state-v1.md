@@ -10,7 +10,7 @@ A world opts in with `extensions: ["shared-state-v1"]`. The browser opens a sepa
 | --- | --- |
 | `ctx.getSharedState()` | Latest validated snapshot, or null before joining. No token or socket access. |
 | `ctx.sendAction(kind,{target:ID})` | Queue a declared intent; returns false if disconnected or the 32-action queue is full. Damage, HP and rewards remain server-owned. |
-| `ctx.getViewer()` | Local position, XYZ Euler rotation in degrees, forward vector, weaponPosition and weaponRotation. VR values follow tracked head/controller poses. |
+| `ctx.getViewer()` | Local position, XYZ Euler rotation in degrees, forward vector, weaponPosition, weaponRotation and weaponForward. VR values follow tracked head/controller poses. |
 | `ctx.setText(id,text)` | Replace an existing text plane, maximum 1,024 UTF-8 bytes. Unchanged text does no GPU work; changed text is coalesced and at most one plaque is rasterized/uploaded per frame. |
 | `str(value)` | Format a value for labels; strings remain unquoted. |
 
@@ -38,3 +38,12 @@ The server supplies the initial spawn and explicit respawn changes. The browser 
 ## Validation
 
 `link_shared_runtime` checks Script state/actions/viewer/live-text behavior and budgets. `link_shared_transport` checks real socket framing, Unicode, malformed inputs, queue bounds, expanded world and private inventory/resource validation, replay rejection, cancellation, two simultaneous clients and identity resumption using a disposable fixture. `native/tests/shared_integration.py --probe <probe> --server <link-game/server/asterfall.py>` additionally starts a disposable real RPG server. Neither this test nor synthetic OpenXR validates headset performance or physical sword collision.
+
+
+## Optional magic state
+
+The experimental RPG profile also accepts optional `magic` state with `version:1`, private `mana`/`maxMana` and four `{spell,remaining}` cooldowns. Shared `projectiles` and `effects` each contain at most 16 entries; monster `statuses` contains at most 12 unique `{target,slow,remaining}` records. Legacy snapshots that omit `magic` remain valid.
+
+A projectile has `{id,owner,spell,position,direction,speed,remaining}`; its spell is `fireball` or `frost`, direction is normalized, and speed is at most 100 m/s. An effect has `{id,owner,spell,position,end,radius,remaining}` and supports `fireball`, `frost`, `lightning` or `heal`. IDs are unique positive integers within each collection. An effect owner may have disconnected before a brief visual finishes. Positions/endpoints use finite flight bounds X −160..160, Y 0..64, Z −180..150 metres; beam endpoints remain within 40 metres, radius within 12 metres, and remaining times within 30 seconds. These are transport validation ceilings; the game uses smaller lifetimes and ranges.
+
+`ctx.sendAction("cast",{spell,direction})` queues only a spell ID and finite unit aim direction. The shared session supplies sequence numbers. It rejects targets, client origins, damage, and extra fields on a cast. The server independently checks accepted player position, death, MP, cooldown, sequence and collision, then publishes the resulting world state. Unknown fields and malformed or excessive magic snapshots are rejected before they reach Script.
