@@ -16,6 +16,15 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 namespace linkworld {
@@ -121,6 +130,29 @@ const char* errorName(unsigned code) {
     case 7:return "INTERNAL";case 8:return "LIMIT";default:return nullptr;
   }
 }
+// Document transport and framing use the same bounded stream on Windows and
+// Android/POSIX. The platform only supplies nonblocking socket operations.
+#ifdef _WIN32
+using Socket=SOCKET;
+using SocketLength=int;
+constexpr Socket invalidSocket=INVALID_SOCKET;
+constexpr int sendFlags=0;
+int socketError() noexcept {return WSAGetLastError();}
+bool interrupted(int code) noexcept {return code==WSAEINTR;}
+bool wouldBlock(int code) noexcept {return code==WSAEWOULDBLOCK||code==WSAEINPROGRESS||code==WSAEALREADY;}
+#else
+using Socket=int;
+using SocketLength=socklen_t;
+constexpr Socket invalidSocket=-1;
+#ifdef MSG_NOSIGNAL
+constexpr int sendFlags=MSG_NOSIGNAL;
+#else
+constexpr int sendFlags=0; // SO_NOSIGPIPE is set on platforms exposing it.
+#endif
+int socketError() noexcept {return errno;}
+bool interrupted(int code) noexcept {return code==EINTR;}
+bool wouldBlock(int code) noexcept {return code==EWOULDBLOCK||code==EAGAIN||code==EINPROGRESS||code==EALREADY;}
+#endif
 RemoteLink checkedRemote(RemoteLink remote) {
   const auto link="link://"+remote.authority()+"/"+remote.world;
   const auto checked=parseRemoteLink(link);
@@ -170,8 +202,8 @@ struct RemoteSession::Impl {
   std::uint32_t nextId=1;
   std::size_t transferred=0;
   bool ready=false,closed=false;
+  Socket socket=invalidSocket;
 #ifdef _WIN32
-  SOCKET socket=INVALID_SOCKET;
   bool winsock=false;
 #endif
   explicit Impl(RemoteLink endpoint):remote(checkedRemote(std::move(endpoint))),
@@ -190,13 +222,27 @@ struct RemoteSession::Impl {
     }
     if(winsock){WSACleanup();winsock=false;}
 #else
-    (void)graceful;
+    if(socket!=invalidSocket) {
+      // Best-effort GOODBYE must never block or deliver SIGPIPE after peer EOF.
+      if(graceful&&ready) {
+        const auto header=frameHeader(goodbye,nextId,0);
+        (void)::send(socket,header.data(),header.size(),sendFlags);
+      }
+      (void)::shutdown(socket,SHUT_WR);
+      // A single close is intentional: retrying close after EINTR can close a
+      // reused descriptor on Linux/Android.
+      (void)::close(socket);socket=invalidSocket;
+    }
 #endif
     ready=false;closed=true;
   }
-#ifdef _WIN32
   [[noreturn]] void socketFailure(const std::string& label,const char* operation,int code) {
-    fail(label,std::string("remote LINK TCP ")+operation+" failed (Winsock "+std::to_string(code)+")");
+#ifdef _WIN32
+    constexpr auto system="Winsock ";
+#else
+    constexpr auto system="POSIX ";
+#endif
+    fail(label,std::string("remote LINK TCP ")+operation+" failed ("+system+std::to_string(code)+")");
   }
   void waitReady(bool writing,Clock::time_point deadline,std::stop_token stop,const std::string& label) {
     for(;;) {
@@ -207,14 +253,26 @@ struct RemoteSession::Impl {
       FD_SET(socket,&errors);
       const auto remaining=std::chrono::duration_cast<std::chrono::microseconds>(deadline-Clock::now()).count();
       timeval timeout{};timeout.tv_usec=static_cast<long>(std::clamp<std::int64_t>(remaining,1,50000));
+#ifdef _WIN32
       const int count=::select(0,&reads,&writes,&errors,&timeout);
-      if(count==SOCKET_ERROR)socketFailure(label,"wait",WSAGetLastError());
+#else
+      const int count=::select(socket+1,&reads,&writes,&errors,&timeout);
+#endif
+      if(count<0) {
+        const auto code=socketError();
+        if(interrupted(code))continue;
+        socketFailure(label,"wait",code);
+      }
       checkDeadline(deadline,stop,label);
       if(FD_ISSET(socket,&errors)) {
-        int code=0,length=sizeof(code);
-        if(::getsockopt(socket,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&code),&length)==SOCKET_ERROR)
-          code=WSAGetLastError();
+        int code=0;SocketLength length=sizeof(code);
+        if(::getsockopt(socket,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&code),&length)<0)
+          code=socketError();
+#ifdef _WIN32
         socketFailure(label,"connection",code?code:WSAECONNABORTED);
+#else
+        socketFailure(label,"connection",code?code:ECONNABORTED);
+#endif
       }
       if(count)return;
     }
@@ -223,10 +281,11 @@ struct RemoteSession::Impl {
     std::size_t offset=0;
     while(offset<bytes.size()) {
       checkDeadline(deadline,stop,label);
-      const auto count=::send(socket,bytes.data()+offset,static_cast<int>(std::min<std::size_t>(bytes.size()-offset,16384)),0);
-      if(count==SOCKET_ERROR) {
-        const auto code=WSAGetLastError();
-        if(code==WSAEWOULDBLOCK){waitReady(true,deadline,stop,label);continue;}
+      const auto count=::send(socket,bytes.data()+offset,static_cast<int>(std::min<std::size_t>(bytes.size()-offset,16384)),sendFlags);
+      if(count<0) {
+        const auto code=socketError();
+        if(interrupted(code))continue;
+        if(wouldBlock(code)){waitReady(true,deadline,stop,label);continue;}
         socketFailure(label,"send",code);
       }
       if(!count)fail(label,"remote LINK connection closed during send");
@@ -238,9 +297,10 @@ struct RemoteSession::Impl {
     while(offset<size) {
       checkDeadline(deadline,stop,label);
       const auto count=::recv(socket,bytes+offset,static_cast<int>(std::min<std::size_t>(size-offset,16384)),0);
-      if(count==SOCKET_ERROR) {
-        const auto code=WSAGetLastError();
-        if(code==WSAEWOULDBLOCK){waitReady(false,deadline,stop,label);continue;}
+      if(count<0) {
+        const auto code=socketError();
+        if(interrupted(code))continue;
+        if(wouldBlock(code)){waitReady(false,deadline,stop,label);continue;}
         socketFailure(label,"receive",code);
       }
       if(!count)fail(label,"truncated remote LINK frame (connection closed before expected bytes)");
@@ -288,6 +348,7 @@ struct RemoteSession::Impl {
   }
   void connect(Clock::time_point deadline,std::stop_token stop,const std::string& label) {
     checkDeadline(deadline,stop,label);
+#ifdef _WIN32
     WSADATA data{};
     const auto started=WSAStartup(MAKEWORD(2,2),&data);
     if(started)socketFailure(label,"startup",started);
@@ -296,18 +357,45 @@ struct RemoteSession::Impl {
     if(socket==INVALID_SOCKET)socketFailure(label,"socket",WSAGetLastError());
     u_long nonblocking=1;
     if(ioctlsocket(socket,FIONBIO,&nonblocking)==SOCKET_ERROR)socketFailure(label,"nonblocking configuration",WSAGetLastError());
+#else
+    socket=::socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    if(socket==invalidSocket)socketFailure(label,"socket",socketError());
+    // select() must never write outside fd_set when a process has many files.
+    if(socket>=FD_SETSIZE)fail(label,"remote LINK socket exceeds select capacity");
+    int flags=-1;
+    do {checkDeadline(deadline,stop,label);flags=fcntl(socket,F_GETFL,0);} while(flags<0&&interrupted(socketError()));
+    if(flags<0)socketFailure(label,"read socket flags",socketError());
+    int configured=-1;
+    do {checkDeadline(deadline,stop,label);configured=fcntl(socket,F_SETFL,flags|O_NONBLOCK);} while(configured<0&&interrupted(socketError()));
+    if(configured<0)socketFailure(label,"nonblocking configuration",socketError());
+    int descriptorFlags=-1;
+    do {checkDeadline(deadline,stop,label);descriptorFlags=fcntl(socket,F_GETFD,0);} while(descriptorFlags<0&&interrupted(socketError()));
+    if(descriptorFlags<0)socketFailure(label,"read descriptor flags",socketError());
+    do {checkDeadline(deadline,stop,label);configured=fcntl(socket,F_SETFD,descriptorFlags|FD_CLOEXEC);} while(configured<0&&interrupted(socketError()));
+    if(configured<0)socketFailure(label,"close-on-exec configuration",socketError());
+#ifdef SO_NOSIGPIPE
+    const int noSignal=1;
+    if(setsockopt(socket,SOL_SOCKET,SO_NOSIGPIPE,&noSignal,sizeof(noSignal))<0)
+      socketFailure(label,"SIGPIPE suppression",socketError());
+#endif
+#endif
     const int noDelay=1;
-    if(setsockopt(socket,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<const char*>(&noDelay),sizeof(noDelay))==SOCKET_ERROR)
-      socketFailure(label,"TCP_NODELAY",WSAGetLastError());
+    if(setsockopt(socket,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<const char*>(&noDelay),sizeof(noDelay))<0)
+      socketFailure(label,"TCP_NODELAY",socketError());
     sockaddr_in endpoint{};endpoint.sin_family=AF_INET;endpoint.sin_port=htons(remote.port);
+#ifdef _WIN32
     if(InetPtonA(AF_INET,remote.host.c_str(),&endpoint.sin_addr)!=1)fail(label,"invalid LINK IPv4 address");
-    if(::connect(socket,reinterpret_cast<const sockaddr*>(&endpoint),sizeof(endpoint))==SOCKET_ERROR) {
-      const auto code=WSAGetLastError();
-      if(code!=WSAEWOULDBLOCK&&code!=WSAEINPROGRESS)socketFailure(label,"connect",code);
+#else
+    if(inet_pton(AF_INET,remote.host.c_str(),&endpoint.sin_addr)!=1)fail(label,"invalid LINK IPv4 address");
+#endif
+    if(::connect(socket,reinterpret_cast<const sockaddr*>(&endpoint),sizeof(endpoint))<0) {
+      const auto code=socketError();
+      if(!wouldBlock(code)&&!interrupted(code))socketFailure(label,"connect",code);
       waitReady(true,deadline,stop,label);
-      int connected=0,length=sizeof(connected);
-      if(getsockopt(socket,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&connected),&length)==SOCKET_ERROR)
-        socketFailure(label,"connect status",WSAGetLastError());
+      int connected=0;SocketLength length=sizeof(connected);
+      int result=-1;
+      do {checkDeadline(deadline,stop,label);result=getsockopt(socket,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&connected),&length);} while(result<0&&interrupted(socketError()));
+      if(result<0)socketFailure(label,"connect status",socketError());
       if(connected)socketFailure(label,"connect",connected);
     }
     std::string greeting("\0\1",2);greeting+=remote.world;
@@ -329,7 +417,6 @@ struct RemoteSession::Impl {
     ++nextId;transferred+=body.size();
     return body;
   }
-#endif
 };
 
 RemoteSession::RemoteSession(RemoteLink remote):impl_(std::make_unique<Impl>(std::move(remote))){}
@@ -341,12 +428,7 @@ std::string RemoteSession::fetch(const std::string& decodedRelative,std::size_t 
     const auto path=resourcePath(decodedRelative,label);
     cancelled(stop,label);
     if(!maxBytes)fail(label,"remote resource byte budget must be positive");
-#ifdef _WIN32
     return impl_->fetch(path,maxBytes,stop,label);
-#else
-    (void)path;(void)maxBytes;
-    fail(label,"remote LINK TCP transport is supported only on Windows");
-#endif
   }catch(...){impl_->close(false);throw;}
 }
 std::string fetchRemoteResource(const RemoteLink& remote,const std::string& decodedRelative,

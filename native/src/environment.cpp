@@ -1,3 +1,4 @@
+#include "link/number.hpp"
 #include "link/environment.hpp"
 #include <algorithm>
 #include <array>
@@ -86,7 +87,7 @@ Header preflight(const std::vector<stbi_uc>& bytes){
   for(;;){const auto value=line();if(value.empty())break;
     if(value.starts_with("FORMAT=")){require(value=="FORMAT=32-bit_rle_rgbe"&&!format,"unsupported/duplicate Radiance format");format=true;}
     for(const auto prefix:{std::string_view("EXPOSURE="),std::string_view("GAMMA=")})if(value.starts_with(prefix)){
-      const auto number=value.substr(prefix.size());double parsed=0;const auto converted=std::from_chars(number.data(),number.data()+number.size(),parsed);
+      const auto number=value.substr(prefix.size());double parsed=0;const auto converted=decimalNumber(number.data(),number.data()+number.size(),parsed);
       require(converted.ec==std::errc{}&&converted.ptr==number.data()+number.size()&&std::isfinite(parsed)&&parsed>0,"invalid numeric Radiance metadata");
     }
   }

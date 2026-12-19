@@ -101,6 +101,10 @@ Worlds may also opt into [input-v1](docs/input-v1.md) for semantic menu input: *
 
 The OpenXR mode renders existing LINK worlds on a Windows PC for a headset connected through Quest Link or Air Link. Build separately with `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`, then run [LINK_VR_START.cmd](LINK_VR_START.cmd) to open the browser Home screen in VR. Use controller rays and the virtual keyboard to enter addresses or select worlds. Click the right thumbstick to open the browser panel in a world; Home keeps VR connected. **F8** toggles VR, **F6** opens the panel, and **F9** recenters. With an up-to-date default build, **F8** also works directly on the ordinary Home screen. World Standards v0.1 and LINK TCP stay the same. See [VR setup, controls, and diagnostics](docs/vr.md). A user has confirmed existing worlds work on Quest 3 through Air Link. New game performance still requires headset testing; synthetic runtime tests remain separate.
 
+## Standalone Meta Quest (Android alpha)
+
+A standalone arm64 Android build now reuses the LINK language runtime, browser Home, controller input and direct LINK TCP transport on the headset. Build with `LINK_QUEST_BUILD.cmd`, then connect a Quest with USB debugging enabled and run `LINK_QUEST_INSTALL.cmd`. The APK is written to `build/quest/LINK-Quest-debug.apk`. This first GLES renderer uses simple lighting; desktop rendering parity and physical headset validation remain separate milestones. See [Quest setup, installation and test checklist](docs/quest.md).
+
 ## Open a world over LAN
 
 The server is a separate sibling repository, `link-server`, using Python 3.10+ and its standard library. Update both the server and browser. The current browser uses native LINK TCP; older HTTP-based builds use a different transport.
@@ -170,7 +174,7 @@ LINK loads self-contained GLB models and plays skeletal animation clips from Scr
 
 The optional [lighting-v1 profile](docs/lighting-v1.md) adds model-only directional shadows, HDR environment lighting, up to four point lights, and ACES exposure. Existing worlds retain their earlier lighting. These features extend LINK's native renderer.
 
-The separate `link-game` project provides Moon Garden for character animation and **Stone Sanctum** for textured stone and lighting. Run its server, then `LINK_GAME_SANCTUM.cmd`, or open `link://SERVER:8002/stone-sanctum`. The current target is Windows PC/OpenXR; a standalone Quest app remains future work.
+The separate `link-game` project provides Moon Garden for character animation and **Stone Sanctum** for textured stone and lighting. Run its server, then `LINK_GAME_SANCTUM.cmd`, or open `link://SERVER:8002/stone-sanctum`. Advanced lighting is provided by the Windows PC/OpenXR renderer; the standalone Quest alpha uses the basic mobile lighting backend.
 
 ## Where LINK is heading
 

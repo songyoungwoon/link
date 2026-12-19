@@ -1,3 +1,4 @@
+#include "link/number.hpp"
 #include "link/script.hpp"
 #include "link/text.hpp"
 #include <algorithm>
@@ -216,7 +217,7 @@ private:
     if(token.kind==TokenKind::Number) {
       auto result=expressionNode(Expr::Kind::Literal,token.location,depth);
       double numeric=0;
-      const auto parsed=std::from_chars(token.text.data(),token.text.data()+token.text.size(),numeric,std::chars_format::general);
+      const auto parsed=decimalNumber(token.text.data(),token.text.data()+token.text.size(),numeric);
       if(parsed.ec!=std::errc{} || parsed.ptr!=token.text.data()+token.text.size() || !std::isfinite(numeric)) throw Error(token.location,"invalid or nonfinite numeric literal");
       result->literal=numeric; return result;
     }

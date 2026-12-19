@@ -1,3 +1,4 @@
+#include "link/number.hpp"
 #include "link/text.hpp"
 #include <algorithm>
 #include <charconv>
@@ -22,7 +23,7 @@ void validateUtf8(std::string_view source,const std::string& file) {
 }
 double numeric(const Token& token) {
   double result=0;auto text=std::string_view(token.text);
-  const auto parsed=std::from_chars(text.data(),text.data()+text.size(),result,std::chars_format::general);
+  const auto parsed=decimalNumber(text.data(),text.data()+text.size(),result);
   if(parsed.ec!=std::errc{}||parsed.ptr!=text.data()+text.size()||!std::isfinite(result))throw Error(token.location,"invalid or nonfinite number '"+token.text+"'");
   return result;
 }

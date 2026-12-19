@@ -1,3 +1,4 @@
+#include "link/number.hpp"
 #include "link/shared.hpp"
 #include "link/remote.hpp"
 #include "link/text.hpp"
@@ -92,7 +93,7 @@ Value::Map parseJson(const std::string& source){
         if(source[at]=='0')++at;else{if(source[at]<'1'||source[at]>'9')fail("Shared LINK returned invalid JSON.");while(at<source.size()&&source[at]>='0'&&source[at]<='9')++at;}
         if(at<source.size()&&source[at]=='.'){++at;const auto digits=at;while(at<source.size()&&source[at]>='0'&&source[at]<='9')++at;if(at==digits)fail("Shared LINK returned invalid JSON.");}
         if(at<source.size()&&(source[at]=='e'||source[at]=='E')){++at;if(at<source.size()&&(source[at]=='+'||source[at]=='-'))++at;const auto digits=at;while(at<source.size()&&source[at]>='0'&&source[at]<='9')++at;if(at==digits)fail("Shared LINK returned invalid JSON.");}
-        const auto number=source.substr(begin,at-begin);double value=0;const auto parsed=std::from_chars(number.data(),number.data()+number.size(),value);
+        const auto number=source.substr(begin,at-begin);double value=0;const auto parsed=decimalNumber(number.data(),number.data()+number.size(),value);
         if(parsed.ec!=std::errc{}||parsed.ptr!=number.data()+number.size()||!std::isfinite(value))fail("Shared LINK returned invalid JSON.");push(TokenKind::Number,number);continue;
       }
       bool word=false;for(const auto literal:{"true","false","null"}){const auto size=std::char_traits<char>::length(literal);if(source.compare(at,size,literal)==0){at+=size;push(TokenKind::Identifier,literal);word=true;break;}}if(!word)fail("Shared LINK returned invalid JSON.");

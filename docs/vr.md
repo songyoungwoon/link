@@ -1,6 +1,6 @@
 # LINK Browser · Windows PC VR
 
-LINK Browser의 실험적 OpenXR 모드로 Windows PC에서 월드를 렌더링하고, Meta Quest 3에는 Quest Link 또는 Air Link로 전달합니다. 같은 Element·Script·Style과 기존 로컬 주소·LINK TCP 전송을 사용합니다. LINK World Standards v0.1과 서버 프로토콜은 바꾸지 않습니다. 이번 범위는 Windows PC VR이며 Quest에 설치하는 Android APK를 만들지 않습니다.
+LINK Browser의 실험적 OpenXR 모드로 Windows PC에서 월드를 렌더링하고, Meta Quest 3에는 Quest Link 또는 Air Link로 전달합니다. 같은 Element·Script·Style과 기존 로컬 주소·LINK TCP 전송을 사용합니다. LINK World Standards v0.1과 서버 프로토콜은 바꾸지 않습니다. 이 문서는 Windows PC VR을 설명합니다. Quest에 직접 설치하는 Android 알파는 [Quest 단독 실행 안내](quest.md)를 참고하세요.
 
 2026-10-31 사용자 실기기 확인에서 **Quest 3 + Air Link로 LINK의 VR 모드 진입, 컨트롤러 조작, Hello World·흑룡이 전시회 등 여러 공간 이용이 정상 동작했습니다.** Unknown Sources 허용 이후 확인한 결과이며, 프레임 지연·장시간 착용감의 계측 결과는 아닙니다. 새 멀티플레이어 RPG의 헤드셋 성능과 조작은 별도로 확인해야 합니다. 아래 목록은 후속 회귀 검증에도 사용합니다.
 

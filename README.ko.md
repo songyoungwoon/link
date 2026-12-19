@@ -101,6 +101,10 @@ ctest --preset release
 
 OpenXR 모드로 Windows PC에서 기존 LINK 세계를 렌더링하고 Quest Link·Air Link로 연결한 헤드셋에서 봅니다. `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`로 별도 빌드한 뒤 [LINK_VR_START.cmd](LINK_VR_START.cmd)로 **브라우저 홈 자체를 VR로 엽니다**. 컨트롤러 광선과 가상 키보드로 주소를 입력하거나 세계를 선택합니다. 세계 안에서 **오른쪽 스틱을 누르면** 브라우저 패널이 열리며, 홈으로 돌아와도 VR 연결은 유지합니다. **F8**은 VR 시작·종료, **F6**은 패널 열기, **F9**는 시점 재정렬입니다. 최신 기본 빌드에서는 일반 홈 화면에서도 **F8**로 VR을 시작할 수 있습니다. World Standards v0.1과 LINK TCP는 그대로 유지합니다. [VR 설정·조작·진단 안내](docs/vr.md)를 참고하세요. Quest 3와 Air Link에서 기존 공간의 VR 사용은 사용자 실기기 확인을 마쳤으며, 새로운 게임의 실기기 성능은 별도로 확인합니다. 합성 런타임 검사는 실기기 검증과 구분합니다.
 
+## Meta Quest 단독 실행 (Android 알파)
+
+Quest에서 직접 실행하는 ARM64 Android 빌드는 기존 LINK 언어 런타임·VR 홈·컨트롤러 입력·LINK TCP 전송을 재사용합니다. `LINK_QUEST_BUILD.cmd`로 APK를 만들고, USB 디버깅을 허용한 Quest를 연결한 뒤 `LINK_QUEST_INSTALL.cmd`로 설치합니다. APK 출력은 `build/quest/LINK-Quest-debug.apk`입니다. 첫 GLES 렌더러는 단순 조명을 사용하며 PC 렌더링과의 기능 동등성·실기기 검증은 별도로 확인합니다. [Quest 설치·조작·검증 안내](docs/quest.md)를 참고하세요.
+
 ## LAN으로 다른 컴퓨터의 세계 열기
 
 서버는 별도 형제 저장소 `link-server`에 있으며 Python 3.10 이상과 표준 라이브러리를 사용합니다. **서버와 브라우저를 모두 갱신**하세요. 현재 브라우저는 직접 LINK TCP로 연결하므로 이전 HTTP 방식 브라우저·서버와 전송 방식이 다릅니다.
@@ -170,7 +174,7 @@ python .\link_server.py --host 0.0.0.0 --port 8000 --worlds "C:\LINK\worlds"
 
 선택 확장 [lighting-v1](docs/lighting-v1.md)은 모델에 방향광 그림자, HDR 환경 조명, 최대 4개 점광원과 ACES 노출을 적용합니다. 기존 세계의 조명은 유지하며 새 기능은 LINK 자체 렌더러를 확장합니다.
 
-별도 `link-game` 프로젝트에는 캐릭터 동작을 보는 Moon Garden과 석조 재질·조명을 확인하는 **Stone Sanctum**이 있습니다. 해당 서버를 시작한 뒤 `LINK_GAME_SANCTUM.cmd`를 실행하거나 `link://서버주소:8002/stone-sanctum`으로 접속합니다. 현재 대상은 Windows PC/OpenXR이며 Quest 단독 앱은 후속 범위입니다.
+별도 `link-game` 프로젝트에는 캐릭터 동작을 보는 Moon Garden과 석조 재질·조명을 확인하는 **Stone Sanctum**이 있습니다. 해당 서버를 시작한 뒤 `LINK_GAME_SANCTUM.cmd`를 실행하거나 `link://서버주소:8002/stone-sanctum`으로 접속합니다. 고급 PC 렌더링은 Windows PC/OpenXR에서 확인하고, Quest Android 알파는 기본 모바일 조명으로 표시합니다.
 
 ## LINK가 향하는 곳
 
