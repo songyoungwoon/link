@@ -11,6 +11,9 @@ import zipfile
 def verify(apk: Path, worlds: Path | None) -> dict:
     with zipfile.ZipFile(apk) as archive:
         names = archive.namelist()
+        # On Windows ZipInfo.filename normalizes backslashes; Android does not.
+        assert all("\\" not in entry.orig_filename and "\x00" not in entry.orig_filename for entry in archive.infolist()), "Raw Android ZIP paths must use forward slashes"
+
         assert len(names) == len(set(names)), "Duplicate ZIP entries"
         required = {"classes.dex", "AndroidManifest.xml", "lib/arm64-v8a/liblink_quest.so", "lib/arm64-v8a/libc++_shared.so", "assets/worlds.index", "assets/licenses/LICENSE", "assets/licenses/NOTICE", "assets/licenses/ASSET_LICENSE.md", "assets/licenses/cgltf/LICENSE", "assets/licenses/stb_image/LICENSE", "assets/licenses/openxr/LICENSE", "assets/licenses/openxr/jsoncpp-LICENSE", "assets/licenses/openxr/jnipp-LICENSE", "assets/licenses/android-ndk-libcxx-NOTICE"}
         assert required <= set(names), "Missing boot assets or dependency notices"

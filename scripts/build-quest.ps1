@@ -130,7 +130,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Quest Java archive creation failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Quest DEX creation failed.' }
 $questUnsigned = Join-Path $questPackage 'LINK-Quest-unsigned.apk'
 Copy-Item -LiteralPath (Join-Path $questRepository 'android\AndroidManifest.xml') -Destination (Join-Path $questPackage 'AndroidManifest.xml') -Force
-& $questAapt link -o $questUnsigned --manifest (Join-Path $questPackage 'AndroidManifest.xml') -I $questAndroidJar -A $questAssets --min-sdk-version 29 --target-sdk-version $PlatformApi
+& $questAapt link -o $questUnsigned --manifest (Join-Path $questPackage 'AndroidManifest.xml') -I $questAndroidJar --min-sdk-version 29 --target-sdk-version $PlatformApi
 if ($LASTEXITCODE -ne 0) { throw 'Quest Android manifest/assets packaging failed.' }
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -138,12 +138,22 @@ $questZip = [IO.Compression.ZipFile]::Open($questUnsigned,[IO.Compression.ZipArc
 try {
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($questZip,(Join-Path $questDex 'classes.dex'),'classes.dex',[IO.Compression.CompressionLevel]::Optimal) | Out-Null
 } finally { $questZip.Dispose() }
+# AAPT2 on Windows can store nested asset names with backslashes. Android's
+# AssetManager requires ZIP forward slashes. The JDK packer canonicalizes names.
+& $questJar --update --file $questUnsigned --no-manifest -C $questPackage assets
+if ($LASTEXITCODE -ne 0) { throw 'Quest portable asset packaging failed.' }
 # .NET Framework's NoCompression still uses ZIP method 8 (deflate level zero).
 # Android extractNativeLibs=false requires true ZIP STORED entries (method 0).
 & $questJar --update --file $questUnsigned --no-compress --no-manifest -C $questPackage lib
 if ($LASTEXITCODE -ne 0) { throw 'Quest uncompressed native library packaging failed.' }
 $questArchiveCheck = [IO.Compression.ZipFile]::OpenRead($questUnsigned)
 try {
+    foreach ($questEntry in $questArchiveCheck.Entries) {
+        if ($questEntry.FullName.Contains('\')) { throw ('Android ZIP entries must use forward slashes: ' + $questEntry.FullName) }
+    }
+    foreach ($questRelative in $questWorldIndex) {
+        if (-not $questArchiveCheck.GetEntry('assets/worlds/' + $questRelative)) { throw ('Missing Android asset entry: ' + $questRelative) }
+    }
     foreach ($questLibraryName in @('liblink_quest.so','libc++_shared.so')) {
         $questEntry = $questArchiveCheck.GetEntry('lib/arm64-v8a/' + $questLibraryName)
         if (-not $questEntry -or $questEntry.Length -eq 0 -or $questEntry.CompressedLength -ne $questEntry.Length) { throw ('Native library must be stored uncompressed: ' + $questLibraryName) }
