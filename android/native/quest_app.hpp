@@ -16,6 +16,8 @@
 #include "link/navigation.hpp"
 #include "link/remote.hpp"
 #include "link/shared.hpp"
+#include "link/aim.hpp"
+#include "link/voice.hpp"
 #include "link/walk.hpp"
 #include "link/vr_browser.hpp"
 #include <algorithm>
@@ -67,8 +69,11 @@ public:
  XrActionSet actionSet_=XR_NULL_HANDLE;XrAction aim_=XR_NULL_HANDLE,trigger_=XR_NULL_HANDLE,stick_=XR_NULL_HANDLE,menu_=XR_NULL_HANDLE,browserAction_=XR_NULL_HANDLE,spell_=XR_NULL_HANDLE,back_=XR_NULL_HANDLE,recenter_=XR_NULL_HANDLE,haptic_=XR_NULL_HANDLE;
  std::array<XrPath,2> handPaths_{};std::array<Edge,2> triggers_{},menus_{},browsers_{},spells_{},backs_{},recenters_{};
  std::array<Hand,2> hands_{};std::array<Eye,2> eyes_{};Renderer renderer_;VrBrowser browser_;VrPose panel_{{0,1.57,-2.1},{}};GLuint panelTexture_=0;std::size_t panelRevision_=0;
+ SpellAim spellAim_;
+ VoiceChat voice_;bool voicePermissionPending_=false;std::string voicePermissionAddress_;
+ void toggleVoice();void toggleVoiceMute();void startVoice();void stopVoice();void pollVoice();
  std::unique_ptr<Navigator> navigator_;std::unique_ptr<SharedSession> shared_;std::filesystem::path private_,worlds_,sessionPath_;
- bool panelOpen_=true,panelAnchor_=false,resetRig_=true,worldArmed_=false,referenceChanged_=false,preparing_=false;VrRig rig_;std::optional<VrPose> lastHead_;std::optional<Vec3> pendingTeleport_;std::optional<double> lastRespawn_;bool firstShared_=true,sharedObserver_=false;
+ bool panelOpen_=true,panelAnchor_=false,resetRig_=true,recenterView_=false,worldArmed_=false,referenceChanged_=false,preparing_=false;VrRig rig_;std::optional<VrPose> lastHead_;std::optional<Vec3> pendingTeleport_;std::optional<double> lastRespawn_;bool firstShared_=true,sharedObserver_=false;
  std::deque<TextureJob> jobs_;std::map<std::string,GLuint> textures_;std::map<std::string,TextureJob> textDefinitions_;std::map<std::string,std::size_t> textureSizes_;std::size_t textureBytes_=0;std::string currentAddress_,savedToken_,lastNavError_;
  XrTime previousTime_=0,referenceChangeTime_=0;std::uint64_t frames_=0;
  void bootstrap();void initializeGraphics();void initializeXr();void initializeActions();void events();void frame();void shutdown() noexcept;

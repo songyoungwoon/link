@@ -3,6 +3,7 @@
 #pragma once
 #include "link/runtime.hpp"
 #include "link/vr.hpp"
+#include "link/aim.hpp"
 #include <GLES3/gl3.h>
 #include <array>
 #include <memory>
@@ -23,6 +24,7 @@ std::string raycast(const Runtime&,const VrRay&,double* hitDistance=nullptr);
 
 // This GLES 3 backend owns programs/meshes, but not textures provided through
 // setNodeTexture. Create/destroy it while its EGL context is current.
+struct ModelDrawStats {std::size_t colorDrawCalls=0,frustumCulledModels=0;};
 class Renderer {
 public:
   Renderer();~Renderer();
@@ -32,8 +34,11 @@ public:
   void clearWorld();
   void begin(const VrPose& eye,const std::array<float,16>& projection,int width,int height,const std::string& background);
   void world(Runtime&);
+  ModelDrawStats modelStats() const noexcept;
   void panel(GLuint texture,const VrPose& pose,double width=2.4,double height=1.6);
   void ray(const VrRay&,double length,bool active);
+  // Stereo-correct world-space spell ray and endpoint, depth-tested against the world.
+  void aim(const SpellAim&);
   // Pixel rows are top-to-bottom, with premultiplied alpha, matching Android
   // Bitmap/Canvas. The shader converts to straight alpha for blending. Caller may
   // release CPU pixels immediately after this call. RGBA8 textures are owned by

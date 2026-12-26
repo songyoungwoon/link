@@ -29,28 +29,28 @@ LINK는 저장소에 고정한 공식 OpenXR SDK 1.1.65 헤더와 static loader�
 
 ## 빌드와 시작
 
-저장소 루트에서 VR용 빌드 도우미를 실행합니다. 이 도우미는 OpenXR를 켜고 **`build/vr`에 별도로 빌드**하므로 일반 `build/native` 빌드와 경로가 다릅니다.
+기본 Windows 빌드에는 OpenXR 지원이 포함됩니다. 저장소 루트에서 빌드한 뒤 일반 실행 파일로 홈 화면을 엽니다.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test
-.\LINK_VR_START.cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-native.ps1 -Test
+.\LINK_START.cmd
 ```
 
-[LINK_VR_START.cmd](../LINK_VR_START.cmd)는 `build/vr/Release/LINK.exe --vr`를 실행합니다. 먼저 빌드가 필요하며, 도우미의 `-Fresh`로 새 CMake 구성을 요청할 수 있습니다.
+홈에서 **F8**을 누르거나 메뉴의 **VR 모드 시작**을 선택합니다. 월드에 접속하기 전부터 주소 입력과 공간 선택을 헤드셋 안에서 할 수 있습니다. 빌드 도우미의 `-Fresh`로 새 CMake 구성을 요청할 수 있습니다.
 
-최신 기본 빌드에서는 [LINK_START.cmd](../LINK_START.cmd)로 홈 화면을 연 뒤 **F8**을 누르면 홈 자체를 VR로 엽니다. 월드에 접속하기 전부터 주소 입력과 공간 선택을 헤드셋 안에서 할 수 있습니다.
-
-`--vr`만 지정하면 월드를 생성하지 않고 **VR 브라우저 홈**에서 시작합니다. `--open`을 함께 지정하면 해당 세계를 엽니다.
+처음부터 VR로 시작하려면 실행 파일에 `--vr`을 지정합니다. `--vr`만 지정하면 월드를 생성하지 않고 **VR 브라우저 홈**에서 시작합니다. `--open`을 함께 지정하면 해당 세계를 엽니다.
 
 ```powershell
-.\build\vr\Release\LINK.exe --vr
+.\build\native\Release\LINK.exe --vr
 
 # 다른 로컬 월드
-.\build\vr\Release\LINK.exe --vr --open link://local/hello-world
+.\build\native\Release\LINK.exe --vr --open link://local/hello-world
 
 # 기존 LINK TCP 주소
-.\build\vr\Release\LINK.exe --vr --open link://192.168.0.10:8000/hello-world
+.\build\native\Release\LINK.exe --vr --open link://192.168.0.10:8000/hello-world
 ```
+
+별도의 VR 개발 빌드가 필요하면 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`를 사용합니다. 이 도우미는 OpenXR를 켜고 `build/vr`에 빌드합니다. 이 경로를 사용하는 아래 진단 예시는 해당 빌드를 먼저 준비해야 합니다.
 
 소스의 월드 폴더를 바로 읽으려면 기존 `--worlds "$PWD\native\worlds"`도 함께 지정합니다. 예시 IP는 실제 LINK 서버 주소로 바꿉니다. [LAN 연결 안내](link-lan-v0.1.md)의 서버 설정은 그대로 적용합니다.
 
@@ -74,7 +74,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test
 
 ## VR 홈·검색 화면
 
-`LINK_VR_START.cmd`를 실행하거나 일반 홈에서 **F8**을 누릅니다. LINK 로고, 주소 입력창, **Enter LINK**, 흑룡이 전시회·Room A·Room B·Motor Lab 바로가기가 헤드셋 안의 패널에 표시됩니다.
+`LINK_START.cmd`로 실행한 뒤 홈에서 **F8**을 누릅니다. 처음부터 VR로 열려면 `.\build\native\Release\LINK.exe --vr`를 실행합니다. LINK 로고, 주소 입력창, **Enter LINK**, 흑룡이 전시회·Room A·Room B·Motor Lab 바로가기가 헤드셋 안의 패널에 표시됩니다.
 
 1. 컨트롤러 광선으로 주소창을 가리키고 트리거를 눌러 가상 키보드를 엽니다.
 2. `link://local/room-a`나 `link://서버IP:포트/세계이름`을 입력하고 **Open** 또는 키보드의 **Enter**를 선택합니다. 월드 이름만 입력하면 로컬 주소로 보완합니다. 일반 인터넷 검색 엔진을 호출하지 않습니다.
@@ -193,3 +193,15 @@ Windows 세션은 실제 `HDC`·`HGLRC`를 전달합니다. 런타임과 context
 VR 프레임이 진행되는 동안 `%LOCALAPPDATA%/LINK/diagnostics/vr-input.log`에 상태가 바뀔 때와 약 1초 간격으로 입력 상태를 기록합니다. 세션 포커스, 위치 추적 플래그, 좌우 입력 프로필과 바인딩 성공·거절 결과를 담습니다. 실제 위치·방향 좌표와 접속 토큰은 기록하지 않습니다. 파일은 약 1 MiB를 넘으면 다시 시작합니다. `--vr-input-log PATH`로 별도 경로를 지정할 수 있으며, `--vr-smoke report.json` 검사는 `report.input.log`를 사용합니다.
 
 합성 OpenXR 검사는 실제 rig 이동 거리와 회전량까지 검사하며, 컨트롤러 위치가 미추적 또는 비활성인 상태에서도 유효한 스틱과 메뉴 액션이 처리되는지 확인합니다. 포커스가 없는 경우에는 계속 동작을 막습니다. 이 검사는 실기기 성공을 의미하지 않습니다.
+
+## 마법 조준선
+
+LINK Game에서 화염구·서리·번개를 선택하면 오른손 컨트롤러에서 조준선이 나오고, 끝의 원형 점이 예상 명중 위치를 표시합니다. 적의 현재 충돌 범위를 겨누면 붉은색으로 바뀝니다. 오른손을 움직여 조준하고 트리거로 발사합니다. PC 일반 모드에서는 게임 화면을 한 번 클릭한 뒤 버튼을 누르고 있지 않아도 마우스를 움직여 조준할 수 있습니다. F 또는 왼쪽 클릭으로 화면 중앙 방향에 발사하며, Esc로 마우스를 해제합니다.
+
+조준점은 서버가 받은 플레이어 위치·주문 사거리·몬스터 충돌체·지면을 기준으로 계산한 미리 보기입니다. 실제 피해는 서버가 판정하며 움직이는 적이나 통신 지연에 따라 결과가 달라질 수 있습니다. 현재 서버의 일반 건축물·나무 충돌은 마법에 적용되지 않으며 조준선도 이를 명중으로 표시하지 않습니다. 검·자기 치유·메뉴·추적 중단 상태에서는 마법 조준점을 숨깁니다. 머리 추적이나 손 움직임을 지연시키는 보정은 추가하지 않습니다.
+
+## PC 일반 화면의 마우스 시점
+
+걷기 월드에서는 화면을 처음 클릭하면 마우스 시점 조작을 시작합니다. 이 첫 클릭은 공격이나 상호작용을 실행하지 않습니다. 이후 커서는 숨겨지고 화면 안에 머물며 마우스 이동만으로 시야를 돌릴 수 있습니다. 왼쪽 클릭은 화면 중앙에서 상호작용하거나 선택한 공격을 사용합니다.
+
+Esc로 커서를 풀고 주소창과 메뉴를 사용할 수 있습니다. Ctrl+L, 메뉴·스테이터스 창, 다른 창으로 이동, 홈·다른 세계 접속·VR 전환에서도 마우스를 해제합니다. 다시 게임 화면을 클릭하면 시점 조작을 재개합니다. 관찰 월드의 드래그 회전·이동·휠 확대와 VR의 머리 추적은 기존 방식으로 동작합니다.

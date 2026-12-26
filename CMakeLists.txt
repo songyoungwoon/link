@@ -5,10 +5,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 option(LINK_ASAN "Enable AddressSanitizer on supported compilers" OFF)
 option(LINK_OPENXR "Build Windows PC VR support with the bundled OpenXR loader" ON)
+if(WIN32 OR ANDROID)
+  set(LINK_VOICE_DEFAULT ON)
+else()
+  set(LINK_VOICE_DEFAULT OFF)
+endif()
+option(LINK_VOICE "Build native Opus / WebRTC voice chat" ${LINK_VOICE_DEFAULT})
 find_package(Threads REQUIRED)
 
 add_library(link_core
-  native/src/vr_browser.cpp native/src/vehicle.cpp native/src/connection.cpp native/src/core.cpp native/src/text.cpp native/src/loader.cpp native/src/model.cpp native/src/lighting.cpp native/src/environment.cpp
+  native/src/aim.cpp native/src/frustum.cpp native/src/interaction.cpp native/src/bookmarks.cpp native/src/vr_browser.cpp native/src/vehicle.cpp native/src/connection.cpp native/src/core.cpp native/src/text.cpp native/src/loader.cpp native/src/model.cpp native/src/lighting.cpp native/src/environment.cpp
   native/src/vr.cpp native/src/particles.cpp native/src/script.cpp native/src/runtime.cpp native/src/navigation.cpp native/src/walk.cpp native/src/remote.cpp native/src/shared.cpp)
 target_include_directories(link_core PUBLIC native/include)
 target_link_libraries(link_core PUBLIC Threads::Threads)
@@ -30,6 +36,18 @@ if(LINK_ASAN)
   endif()
 endif()
 
+if(LINK_VOICE)
+  include(cmake/LinkVoice.cmake)
+  add_library(link_voice STATIC native/src/voice.cpp)
+  target_link_libraries(link_voice PUBLIC link_core PRIVATE link_voice_deps)
+  target_compile_definitions(link_voice PUBLIC LINK_HAS_VOICE=1)
+else()
+  add_library(link_voice STATIC native/src/voice_stub.cpp)
+  target_link_libraries(link_voice PUBLIC link_core)
+  target_compile_definitions(link_voice PUBLIC LINK_HAS_VOICE=0)
+endif()
+set_target_properties(link_voice PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # Android reuses the bounded language/runtime and owns an EGL/GLES/OpenXR host.
 if(ANDROID)
   enable_language(C)
@@ -48,10 +66,10 @@ if(ANDROID)
   add_subdirectory(third_party/openxr-sdk openxr-sdk EXCLUDE_FROM_ALL)
   add_library(link_native_glue STATIC "${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c")
   target_include_directories(link_native_glue PUBLIC "${ANDROID_NDK}/sources/android/native_app_glue")
-  add_library(link_quest SHARED android/native/quest_main.cpp android/native/quest_world.cpp android/native/quest_xr.cpp android/native/quest_renderer.cpp)
+  add_library(link_quest SHARED android/native/quest_main.cpp android/native/quest_world.cpp android/native/quest_xr.cpp android/native/quest_renderer.cpp android/native/quest_voice.cpp)
   target_include_directories(link_quest PRIVATE third_party/openxr-sdk/include android/native)
   target_compile_definitions(link_quest PRIVATE XR_USE_PLATFORM_ANDROID XR_USE_GRAPHICS_API_OPENGL_ES)
-  target_link_libraries(link_quest PRIVATE link_core link_native_glue openxr_loader android log EGL GLESv3 jnigraphics)
+  target_link_libraries(link_quest PRIVATE link_core link_voice link_native_glue openxr_loader android log EGL GLESv3 jnigraphics)
   target_link_options(link_quest PRIVATE "-Wl,-u,ANativeActivity_onCreate" "-Wl,-z,max-page-size=16384")
   return()
 endif()
@@ -76,7 +94,7 @@ if(WIN32)
   endif()
   add_executable(LINK native/src/vr_browser_renderer.cpp native/src/connection_renderer.cpp native/src/desktop.cpp native/src/textures.cpp native/src/model_renderer.cpp)
   target_compile_definitions(LINK PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-  target_link_libraries(LINK PRIVATE link_core link_xr opengl32 gdi32 user32 comctl32 shell32 windowscodecs ole32)
+  target_link_libraries(LINK PRIVATE link_core link_voice link_xr opengl32 gdi32 user32 comctl32 shell32 windowscodecs ole32)
   add_custom_command(TARGET LINK POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory
     "${CMAKE_SOURCE_DIR}/native/worlds" "$<TARGET_FILE_DIR:LINK>/worlds"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -101,6 +119,9 @@ if(WIN32)
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/third_party/openxr-sdk/LINK_UPSTREAM.json" "$<TARGET_FILE_DIR:LINK>/licenses/openxr/LINK_UPSTREAM.json"
       VERBATIM)
   endif()
+  add_custom_command(TARGET LINK POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/third_party/voice-notices" "$<TARGET_FILE_DIR:LINK>/licenses/voice"
+    VERBATIM)
   add_custom_target(link_worlds ALL COMMAND ${CMAKE_COMMAND} -E copy_directory
     "${CMAKE_SOURCE_DIR}/native/worlds" "$<TARGET_FILE_DIR:LINK>/worlds"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -111,6 +132,10 @@ if(WIN32)
 endif()
 
 enable_testing()
+if(LINK_VOICE)
+  add_executable(link_voice_probe native/tests/voice_probe.cpp)
+  target_link_libraries(link_voice_probe PRIVATE link_voice)
+endif()
 option(LINK_QUEST_RENDERER_TESTS "Test GLES renderer with a real surfaceless Mesa context" OFF)
 if(UNIX AND NOT APPLE AND LINK_QUEST_RENDERER_TESTS)
   find_path(LINK_GLES_INCLUDE_DIR GLES3/gl3.h REQUIRED)
@@ -173,8 +198,23 @@ add_executable(link_magic_world_probe native/tests/magic_world_probe.cpp)
 target_link_libraries(link_magic_world_probe PRIVATE link_core)
 add_executable(link_npc_travel_probe native/tests/npc_travel_probe.cpp)
 target_link_libraries(link_npc_travel_probe PRIVATE link_core)
+add_executable(link_resource_cache_probe native/tests/resource_cache_probe.cpp)
+target_link_libraries(link_resource_cache_probe PRIVATE link_core)
 add_executable(link_shared_probe native/tests/shared_probe.cpp)
 target_link_libraries(link_shared_probe PRIVATE link_core)
+add_executable(link_aim_tests native/tests/aim_tests.cpp)
+target_link_libraries(link_aim_tests PRIVATE link_core)
+add_test(NAME link_spell_aim COMMAND link_aim_tests)
+add_executable(link_interaction_tests native/tests/interaction_tests.cpp)
+target_link_libraries(link_interaction_tests PRIVATE link_core)
+add_test(NAME link_ui_interaction COMMAND link_interaction_tests)
+set_tests_properties(link_ui_interaction PROPERTIES TIMEOUT 30)
+add_executable(link_frustum_tests native/tests/frustum_tests.cpp)
+target_link_libraries(link_frustum_tests PRIVATE link_core)
+add_test(NAME link_frustum_culling COMMAND link_frustum_tests)
+set_tests_properties(link_frustum_culling PROPERTIES TIMEOUT 30)
+
+
 add_executable(link_vr_tests native/tests/vr_tests.cpp)
 target_link_libraries(link_vr_tests PRIVATE link_core)
 target_compile_definitions(link_vr_tests PRIVATE LINK_SOURCE_DIR="${CMAKE_SOURCE_DIR}/native")
@@ -209,6 +249,18 @@ if(WIN32)
     endif()
   endif()
   if(Python3_Interpreter_FOUND)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/../link-server/link_server.py")
+      add_test(NAME link_resource_cache_transport COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/native/tests/resource_cache_integration.py"
+        --probe "$<TARGET_FILE:link_resource_cache_probe>"
+        --server "${CMAKE_SOURCE_DIR}/../link-server/link_server.py")
+      set_tests_properties(link_resource_cache_transport PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)
+    endif()
+    add_test(NAME link_mouse_look COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_SOURCE_DIR}/native/tests/mouse_look_integration.py"
+      --executable "$<TARGET_FILE:LINK>" --worlds "${CMAKE_SOURCE_DIR}/native/worlds"
+      --output "${CMAKE_BINARY_DIR}/mouse-look-qa")
+    set_tests_properties(link_mouse_look PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     if(EXISTS "${CMAKE_SOURCE_DIR}/../link-game/server/asterfall.py")
       add_test(NAME link_magic_world COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/native/tests/magic_world_integration.py"
@@ -217,6 +269,15 @@ if(WIN32)
         --worlds "${CMAKE_SOURCE_DIR}/../link-game/worlds"
         --output "${CMAKE_BINARY_DIR}/magic-world-qa/report.json")
       set_tests_properties(link_magic_world PROPERTIES TIMEOUT 60)
+      if(LINK_VOICE)
+        add_test(NAME link_voice_media COMMAND "${Python3_EXECUTABLE}"
+          "${CMAKE_SOURCE_DIR}/native/tests/voice_integration.py"
+          --probe "$<TARGET_FILE:link_voice_probe>"
+          --server "${CMAKE_SOURCE_DIR}/../link-game/server/asterfall.py"
+          --worlds "${CMAKE_SOURCE_DIR}/../link-game/worlds"
+          --output "${CMAKE_BINARY_DIR}/voice-qa/report.json")
+        set_tests_properties(link_voice_media PROPERTIES TIMEOUT 65)
+      endif()
     endif()
     add_test(NAME link_npc_travel_transport COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_SOURCE_DIR}/native/tests/npc_travel_integration.py"

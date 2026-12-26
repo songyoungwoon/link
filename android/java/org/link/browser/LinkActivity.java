@@ -3,6 +3,8 @@
 package org.link.browser;
 
 import android.app.NativeActivity;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -32,6 +34,29 @@ public final class LinkActivity extends NativeActivity {
     private static final int MUTED = Color.rgb(101, 121, 123);
     private static final int ACCENT = Color.rgb(33, 116, 100);
     private volatile String launchAddress = "";
+    private volatile int microphonePermissionState = 0;
+    private static final int MICROPHONE_REQUEST = 1701;
+
+    public int getMicrophonePermissionState() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                ? 1 : microphonePermissionState;
+    }
+    public void requestMicrophonePermission() {
+        microphonePermissionState = 0;
+        runOnUiThread(() -> {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                microphonePermissionState = 1;
+            } else {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE_REQUEST);
+            }
+        });
+    }
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == MICROPHONE_REQUEST) {
+            microphonePermissionState = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? 1 : -1;
+        }
+    }
 
     @Override public void onCreate(Bundle state) {
         launchAddress = readLaunchAddress(getIntent());
@@ -130,6 +155,7 @@ public final class LinkActivity extends NativeActivity {
                 }
             }
             String error=panel.optString("error", ""),status=panel.optString("status", "");
+            if (status.isEmpty()) status=panel.optString("voice", "");
             if (!error.isEmpty()) line(canvas,error,80,984,PANEL_WIDTH-160,Color.rgb(164,58,47),23,false,false);
             else if (!status.isEmpty()) line(canvas,status,80,984,PANEL_WIDTH-160,MUTED,23,false,false);
         } catch (Exception error) {

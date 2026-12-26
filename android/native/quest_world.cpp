@@ -1,3 +1,4 @@
+#include "link/interaction.hpp"
 // Copyright 2026 Song Youngwoon
 // SPDX-License-Identifier: Apache-2.0
 #include "quest_app.hpp"
@@ -43,6 +44,8 @@ Vec3 euler(const VrPose& poseValue){
 } // namespace
 
 void App::clearWorld(){
+  spellAim_={};
+  stopVoice();
   // Called before the Navigator runtime is stopped/replaced, and also while a
   // new runtime is active during preparation. Do not stop Navigator here.
   if(navigator_&&navigator_->current())navigator_->current()->setActionSink({});
@@ -66,6 +69,8 @@ void App::apply(const VrBrowserCommand& commandValue){
     case VrBrowserCommand::Kind::Reload:{const auto address=!currentAddress_.empty()?currentAddress_:commandValue.address;if(!address.empty())open(address);break;}
     case VrBrowserCommand::Kind::Resume:if(navigator_&&navigator_->current()&&!navigator_->loading()&&!preparing_){panelOpen_=false;panelAnchor_=false;worldArmed_=false;resetEdges();}break;
     case VrBrowserCommand::Kind::Cancel:if(navigator_)navigator_->cancel();jobs_.clear();preparing_=false;browser_.setStatus("Connection cancelled");browser_.setEditing(false);panelOpen_=true;break;
+    case VrBrowserCommand::Kind::ToggleVoice:toggleVoice();break;
+    case VrBrowserCommand::Kind::ToggleVoiceMute:toggleVoiceMute();break;
     case VrBrowserCommand::Kind::StopVr:done_=true;break;
   }
 }
@@ -84,7 +89,7 @@ void App::prepareWorld(){
     // Parsing rejects local addresses and fixes the exact credential authority.
     const auto key=sessionKey(currentAddress_);
     if(sharedObserver_)shared_=std::make_unique<SharedSession>(currentAddress_,"","Quest Explorer",SharedProfile::NpcTravel);
-    else {savedToken_=readToken(sessionPath_,key);shared_=std::make_unique<SharedSession>(currentAddress_,savedToken_,"Quest Explorer");runtime->setActionSink([this,runtime](const std::string& action,Value::Map payload){return navigator_&&navigator_->current()==runtime&&shared_&&!sharedObserver_&&shared_->sendAction(action,std::move(payload));});}
+    else {savedToken_=readToken(sessionPath_,key);shared_=std::make_unique<SharedSession>(currentAddress_,savedToken_,"Quest Explorer");runtime->setActionSink([this,runtime](const std::string& action,Value::Map payload){const bool delivered=navigator_&&navigator_->current()==runtime&&shared_&&!sharedObserver_&&shared_->sendAction(action,std::move(payload));if(delivered)log("World action queued: "+action);return delivered;});}
     firstShared_=true;lastRespawn_.reset();pendingTeleport_.reset();
   }
   preparing_=!jobs_.empty();
@@ -140,6 +145,12 @@ void App::updateViewer(Runtime& runtime,const VrPose& head,const std::optional<V
   const auto forward=vrRotate(head.orientation,{0,0,-1}),right=vrRotate(head.orientation,{1,0,0}),up=vrRotate(head.orientation,{0,1,0});const auto angles=euler(head);
   auto weaponPosition=add(head.position,add(mul(forward,.55),add(mul(right,.28),mul(up,-.27))));auto weaponAngles=Vec3{angles[0]+30,angles[1],angles[2]-20};auto weaponForward=forward;
   if(weapon){weaponPosition=weapon->position;weaponAngles=euler(*weapon);weaponForward=vrRotate(weapon->orientation,{0,0,-1});}
+  const auto pointer=weapon?vrTransformPoint(*weapon,{0,.04,.12}):head.position;
+  const bool aimReady=focused_&&resumed_&&running_&&worldArmed_&&weapon.has_value()&&!panelOpen_&&!preparing_&&!navigator_->loading();
+  double pointerDistance=12;const auto pointerHit=raycast(runtime,VrRay{pointer,weaponForward},&pointerDistance);
+  const bool pointingUi=!pointerHit.empty()&&pointerDistance<=12&&isUiInteraction(runtime,pointerHit);
+  spellAim_=spellAim(runtime,VrRay{pointer,weaponForward},aimReady&&!pointingUi);
+  if(spellAim_.valid)weaponForward=spellAim_.direction;
   runtime.setViewerState({{"position",vecValue(head.position)},{"rotation",vecValue(angles)},{"forward",vecValue(forward)},{"weaponPosition",vecValue(weaponPosition)},{"weaponRotation",vecValue(weaponAngles)},{"weaponForward",vecValue(weaponForward)}});
   // The XR frame must apply pending authoritative spawn/respawn before any
   // pose is sent. Otherwise a stale entry pose can overwrite the saved spawn.

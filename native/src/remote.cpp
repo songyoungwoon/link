@@ -1,6 +1,10 @@
 #include "link/remote.hpp"
 #include "link/core.hpp"
 #include <algorithm>
+#include <atomic>
+#include <iterator>
+#include <list>
+#include <mutex>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -104,7 +108,7 @@ void cancelled(std::stop_token stop,const std::string& label) {
 
 using Clock=std::chrono::steady_clock;
 constexpr auto transferTimeout=std::chrono::seconds(20);
-constexpr std::uint8_t hello=1,welcome=2,get=3,resource=4,errorMessage=5,goodbye=6;
+constexpr std::uint8_t hello=1,welcome=2,get=3,resource=4,errorMessage=5,goodbye=6,getCached=7,cachedResource=8;
 constexpr std::size_t headerBytes=16,maxErrorBytes=1026,maxRequests=256;
 std::uint32_t readU32(const char* bytes) {
   std::uint32_t result=0;
@@ -130,6 +134,19 @@ const char* errorName(unsigned code) {
     case 7:return "INTERNAL";case 8:return "LIMIT";default:return nullptr;
   }
 }
+struct ConditionalUnsupported {};
+struct ResourceCache {
+  struct Entry {std::string key,revision,body;};
+  std::atomic_bool enabled{false};
+  std::timed_mutex mutex;
+  std::list<Entry> entries;
+  std::size_t bytes=0,maximum=32*1024*1024;
+  RemoteResourceCacheStats stats;
+  void erase(std::list<Entry>::iterator item){bytes-=item->body.size();entries.erase(item);}
+  void clear(){entries.clear();bytes=0;stats={};}
+};
+ResourceCache& resourceCache(){static ResourceCache cache;return cache;}
+bool revisionOkay(std::string_view revision){return revision.size()==64&&std::all_of(revision.begin(),revision.end(),[](unsigned char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});}
 // Document transport and framing use the same bounded stream on Windows and
 // Android/POSIX. The platform only supplies nonblocking socket operations.
 #ifdef _WIN32
@@ -196,12 +213,23 @@ RemoteLink parseRemoteLink(const std::string& address) {
   return result;
 }
 
+void configureRemoteResourceCache(bool enabled,std::size_t maximum){
+  if(!maximum||maximum>Limits::remoteWorldBytes)throw std::invalid_argument("Remote resource cache budget must be between 1 byte and 64 MiB.");
+  auto& cache=resourceCache();std::lock_guard lock(cache.mutex);
+  cache.clear();cache.maximum=maximum;cache.enabled.store(enabled,std::memory_order_release);
+}
+void clearRemoteResourceCache(){auto& cache=resourceCache();std::lock_guard lock(cache.mutex);cache.clear();}
+RemoteResourceCacheStats remoteResourceCacheStats(){
+  auto& cache=resourceCache();std::lock_guard lock(cache.mutex);auto stats=cache.stats;
+  stats.bytes=cache.bytes;stats.entries=cache.entries.size();stats.maxBytes=cache.maximum;return stats;
+}
+
 struct RemoteSession::Impl {
   RemoteLink remote;
   std::string address;
   std::uint32_t nextId=1;
-  std::size_t transferred=0;
-  bool ready=false,closed=false;
+  std::size_t transferred=0,requests=0;
+  bool ready=false,closed=false,conditionalAvailable=true;
   Socket socket=invalidSocket;
 #ifdef _WIN32
   bool winsock=false;
@@ -342,6 +370,7 @@ struct RemoteSession::Impl {
       const std::string_view message(body.data()+2,body.size()-2);
       if(!name||!validUtf8(message)||std::any_of(message.begin(),message.end(),[](unsigned char c){return c<32||c==127;}))
         fail(label,"invalid remote LINK ERROR code or UTF-8 message");
+      if(expected==cachedResource&&code==1&&message=="Expected GET with a byte limit and resource path.")throw ConditionalUnsupported{};
       fail(label,std::string("remote LINK error ")+name+" ("+std::to_string(code)+"): "+std::string(message));
     }
     return body;
@@ -404,18 +433,64 @@ struct RemoteSession::Impl {
       fail(label,"remote LINK WELCOME does not match the requested world and World Standards version");
     ready=true;
   }
-  std::string fetch(const std::string& path,std::size_t cap,std::stop_token stop,const std::string& label) {
+  std::string fetch(const std::string& path,std::size_t cap,std::stop_token stop,const std::string& label,Clock::time_point deadline) {
     if(closed)fail(label,"remote LINK session is closed");
-    const auto deadline=Clock::now()+transferTimeout;
     if(!ready)connect(deadline,stop,label);
-    if(nextId>maxRequests)fail(label,"remote LINK request count budget exceeded (maximum 256)");
+    if(requests>=maxRequests)fail(label,"remote LINK request count budget exceeded (maximum 256)");
     if(transferred>=Limits::remoteWorldBytes)fail(label,"world transfer byte budget exceeded");
     cap=std::min({cap,Limits::imageBytes,Limits::remoteWorldBytes-transferred});
     std::string request(4,'\0');writeU32(request.data(),static_cast<std::uint32_t>(cap));request+=path;
     sendFrame(get,nextId,request,deadline,stop,label);
     auto body=receiveFrame(resource,nextId,cap,deadline,stop,label);
-    ++nextId;transferred+=body.size();
+    ++nextId;++requests;transferred+=body.size();
     return body;
+  }
+  std::string fetchConditional(const std::string& path,std::size_t cap,std::stop_token stop,const std::string& label,Clock::time_point deadline,ResourceCache& cache){
+    if(closed)fail(label,"remote LINK session is closed");
+    if(requests>=maxRequests)fail(label,"remote LINK request count budget exceeded (maximum 256)");
+    if(transferred>=Limits::remoteWorldBytes)fail(label,"world transfer byte budget exceeded");
+    const auto requestedCap=std::min(cap,Limits::imageBytes);
+    cap=std::min(requestedCap,Limits::remoteWorldBytes-transferred);
+    const auto legacy=[&](){auto body=fetch(path,cap,stop,label,deadline);cache.stats.networkBodyBytes+=body.size();return body;};
+    // Reserve an old validator body and the largest replacement response.
+    // Ordinary returned-resource copies are governed by the resource limits.
+    if(!conditionalAvailable||cap>cache.maximum/2)return legacy();
+    if(!ready)connect(deadline,stop,label);
+    const auto key=address+"/"+path+"#"+std::to_string(requestedCap);
+    auto entry=std::find_if(cache.entries.begin(),cache.entries.end(),[&](const auto& item){return item.key==key;});
+    const std::string previous=entry==cache.entries.end()?std::string():entry->revision;
+    for(auto item=cache.entries.end();cache.bytes>cache.maximum-cap&&item!=cache.entries.begin();){
+      --item;if(item==entry)continue;const auto removed=item++;cache.erase(removed);
+    }
+    cache.stats.peakOwnedBytes=std::max(cache.stats.peakOwnedBytes,cache.bytes+cap);
+    std::string request(5,'\0');writeU32(request.data(),static_cast<std::uint32_t>(cap));request[4]=static_cast<char>(previous.size());request+=previous;request+=path;
+    sendFrame(getCached,nextId,request,deadline,stop,label);
+    std::string response;
+    try{response=receiveFrame(cachedResource,nextId,cap+65,deadline,stop,label);}
+    catch(const ConditionalUnsupported&){
+      // A legacy LINK server closes its failed session. Reconnect only after
+      // its exact, validated unsupported-message error, never malformed data.
+      close(false);closed=false;nextId=1;conditionalAvailable=false;++cache.stats.legacyFallbacks;
+      checkDeadline(deadline,stop,label);return legacy();
+    }
+    if(response.size()<65)fail(label,"truncated resource cache response");
+    const auto status=static_cast<unsigned char>(response[0]);const auto revision=response.substr(1,64);
+    if(status>1||!revisionOkay(revision))fail(label,"invalid resource cache status or revision");
+    checkDeadline(deadline,stop,label);
+    if(status==1){
+      if(response.size()!=65||entry==cache.entries.end()||previous.empty()||revision!=previous)fail(label,"resource cache NOT_MODIFIED has no matching retained entry");
+      if(entry->body.size()>cap)fail(label,"retained resource exceeds the remaining resource or world byte budget");
+      ++cache.stats.hits;cache.stats.avoidedBodyBytes+=entry->body.size();
+      ++nextId;++requests;transferred+=entry->body.size();cache.entries.splice(cache.entries.begin(),cache.entries,entry);
+      return cache.entries.front().body;
+    }
+    response.erase(0,65);
+    ++cache.stats.misses;cache.stats.networkBodyBytes+=response.size();
+    ++nextId;++requests;transferred+=response.size();
+    if(entry!=cache.entries.end())cache.erase(entry);
+    while(cache.entries.size()>=128)cache.erase(std::prev(cache.entries.end()));
+    cache.bytes+=response.size();cache.entries.push_front({key,revision,std::move(response)});
+    return cache.entries.front().body;
   }
 };
 
@@ -428,7 +503,15 @@ std::string RemoteSession::fetch(const std::string& decodedRelative,std::size_t 
     const auto path=resourcePath(decodedRelative,label);
     cancelled(stop,label);
     if(!maxBytes)fail(label,"remote resource byte budget must be positive");
-    return impl_->fetch(path,maxBytes,stop,label);
+    const auto deadline=Clock::now()+transferTimeout;
+    auto& cache=resourceCache();
+    if(cache.enabled.load(std::memory_order_acquire)){
+      std::unique_lock lock(cache.mutex,std::defer_lock);
+      while(!lock.try_lock_for(std::chrono::milliseconds(25)))checkDeadline(deadline,stop,label);
+      checkDeadline(deadline,stop,label);
+      if(cache.enabled.load(std::memory_order_acquire))return impl_->fetchConditional(path,maxBytes,stop,label,deadline,cache);
+    }
+    return impl_->fetch(path,maxBytes,stop,label,deadline);
   }catch(...){impl_->close(false);throw;}
 }
 std::string fetchRemoteResource(const RemoteLink& remote,const std::string& decodedRelative,

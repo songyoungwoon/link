@@ -1,0 +1,9 @@
+{
+  "upstream": "https://github.com/Mbed-TLS/mbedtls.git",
+  "version": "v3.6.5",
+  "commit": "e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df",
+  "notes": "Unmodified upstream sources, non-build examples/tests/docs and Git metadata omitted. Standard library implementations only; no custom cryptography.",
+  "submodules": [
+    "457996474728cb8e968ed21953b72f74d2f536b2 framework (4579964)"
+  ]
+}

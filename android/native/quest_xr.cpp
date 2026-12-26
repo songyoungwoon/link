@@ -64,9 +64,9 @@ void App::resetEdges(){for(auto* group:{&triggers_,&menus_,&browsers_,&spells_,&
 void App::events(){
  if(!instance_)return;
  for(;;){auto event=xrValue<XrEventDataBuffer>(XR_TYPE_EVENT_DATA_BUFFER);const auto result=xrPollEvent(instance_,&event);if(result==XR_EVENT_UNAVAILABLE)break;check(result,"xrPollEvent");
-  if(event.type==XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING){done_=true;running_=focused_=false;resetEdges();break;}
+  if(event.type==XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING){voice_.setActive(false);done_=true;running_=focused_=false;resetEdges();break;}
   if(event.type==XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING){const auto& change=*reinterpret_cast<const XrEventDataReferenceSpaceChangePending*>(&event);if(change.session==session_&&change.referenceSpaceType==XR_REFERENCE_SPACE_TYPE_STAGE){referenceChanged_=true;referenceChangeTime_=change.changeTime;resetEdges();}continue;}
-  if(event.type!=XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)continue;const auto& change=*reinterpret_cast<const XrEventDataSessionStateChanged*>(&event);if(change.session!=session_)continue;const auto previous=state_;state_=change.state;focused_=state_==XR_SESSION_STATE_FOCUSED&&resumed_;if(previous!=state_){resetEdges();log("OpenXR session state "+std::to_string(state_));}
+  if(event.type!=XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)continue;const auto& change=*reinterpret_cast<const XrEventDataSessionStateChanged*>(&event);if(change.session!=session_)continue;const auto previous=state_;state_=change.state;focused_=state_==XR_SESSION_STATE_FOCUSED&&resumed_;if(!focused_)voice_.setActive(false);if(previous!=state_){resetEdges();log("OpenXR session state "+std::to_string(state_));}
   if(state_==XR_SESSION_STATE_STOPPING){focused_=false;resetEdges();if(running_){check(xrEndSession(session_),"xrEndSession");running_=false;}previousTime_=0;}
   else if(state_==XR_SESSION_STATE_EXITING||state_==XR_SESSION_STATE_LOSS_PENDING){running_=focused_=false;done_=true;}
  }
@@ -87,7 +87,8 @@ void App::updateWorld(XrTime time,double dt,const VrPose& stageHead,bool headTra
  }
  textureStep();pollShared();auto* runtime=navigator_->current();
  if(runtime&&headTracked){
-  if(resetRig_){rig_=vrResetRig(runtime->world(),stageHead);resetRig_=false;referenceChanged_=referenceChanged_&&time<referenceChangeTime_;lastHead_.reset();}
+  if(resetRig_){rig_=vrResetRig(runtime->world(),stageHead);vrCalibrateEyeHeight(rig_,stageHead,runtime->world().eye[1]);resetRig_=false;recenterView_=false;referenceChanged_=referenceChanged_&&time<referenceChangeTime_;lastHead_.reset();log("VR eye-height entry: trackedY="+std::to_string(stageHead.position[1])+" worldY="+std::to_string(vrStageToWorld(rig_,stageHead).position[1]));}
+  else if(recenterView_){const auto previous=vrStageToWorld(rig_,stageHead).position;rig_=vrResetRig(runtime->world(),stageHead);const auto reset=vrStageToWorld(rig_,stageHead).position;rig_.position[0]+=previous[0]-reset[0];rig_.position[2]+=previous[2]-reset[2];vrCalibrateEyeHeight(rig_,stageHead,runtime->world().eye[1]);recenterView_=false;panelAnchor_=false;lastHead_.reset();worldArmed_=false;log("VR eye-height recenter: trackedY="+std::to_string(stageHead.position[1])+" worldY="+std::to_string(vrStageToWorld(rig_,stageHead).position[1]));}
   else if(referenceChanged_&&time>=referenceChangeTime_&&lastHead_){const auto oldForward=vrRotate(lastHead_->orientation,{0,0,-1}),newForward=vrRotate(stageHead.orientation,{0,0,-1});rig_.yaw=std::atan2(-oldForward[0],-oldForward[2])-std::atan2(-newForward[0],-newForward[2]);rig_.position=sub(lastHead_->position,vrRotate(vrQuaternionFromYaw(rig_.yaw),stageHead.position));rig_.turnArmed=false;referenceChanged_=false;}
   if(pendingTeleport_){const auto current=vrStageToWorld(rig_,stageHead).position;rig_.position[0]+=(*pendingTeleport_)[0]-current[0];rig_.position[2]+=(*pendingTeleport_)[2]-current[2];pendingTeleport_.reset();lastHead_.reset();worldArmed_=false;}
  }
@@ -97,7 +98,7 @@ void App::updateWorld(XrTime time,double dt,const VrPose& stageHead,bool headTra
  auto worldHead=runtime?vrStageToWorld(rig_,stageHead):stageHead;
  if(inputReady){
   const bool recenterLeft=boolean(recenter_,0,recenters_[0]),recenterRight=boolean(recenter_,1,recenters_[1]);
-  if(recenterLeft||recenterRight){if(runtime)resetRig_=true;panelAnchor_=false;worldArmed_=false;}
+  if(recenterLeft||recenterRight){if(runtime)recenterView_=true;panelAnchor_=false;resetEdges();}
   if(boolean(browserAction_,1,browsers_[1])&&runtime&&!navigator_->loading()&&!preparing_){
    if(panelOpen_)apply({VrBrowserCommand::Kind::Resume,{}});else {browser_.showToolbar(currentAddress_);panelOpen_=true;panelAnchor_=false;resetEdges();}
   }
@@ -122,7 +123,8 @@ void App::updateWorld(XrTime time,double dt,const VrPose& stageHead,bool headTra
  if(controls){if(boolean(menu_,0,menus_[0]))runtime->input("menu","controller");if(boolean(spell_,0,spells_[0]))runtime->input("spell_next","controller");}
  else {menus_[0].reset();spells_[0].reset();}
  if(ready)runtime->update(dt);
- if(controls){for(std::size_t index=0;index<2;++index)if(hands_[index].tracked&&hands_[index].pressed){const auto aim=vrStageToWorld(rig_,hands_[index].aim);VrRay ray{aim.position,vrRotate(aim.orientation,{0,0,-1})};double distance=12;const auto id=raycast(*runtime,ray,&distance);bool interacted=false;if(!id.empty()&&distance<=12&&runtime->hasInteraction(id)){runtime->interact(id);interacted=true;}else if(index==1)interacted=runtime->input("primary","controller");if(interacted){auto feedback=xrValue<XrHapticActionInfo>(XR_TYPE_HAPTIC_ACTION_INFO);feedback.action=haptic_;feedback.subactionPath=handPaths_[index];auto vibration=xrValue<XrHapticVibration>(XR_TYPE_HAPTIC_VIBRATION);vibration.duration=25000000;vibration.frequency=XR_FREQUENCY_UNSPECIFIED;vibration.amplitude=.25f;(void)xrApplyHapticFeedback(session_,&feedback,reinterpret_cast<const XrHapticBaseHeader*>(&vibration));}}}
+ updateViewer(*runtime,worldHead,weapon);
+ if(controls){for(std::size_t index=0;index<2;++index)if(hands_[index].tracked&&hands_[index].pressed){updateViewer(*runtime,worldHead,weapon);const auto aim=vrStageToWorld(rig_,hands_[index].aim);VrRay ray{aim.position,vrRotate(aim.orientation,{0,0,-1})};double distance=12;const auto id=raycast(*runtime,ray,&distance);log(std::string("VR trigger ")+(index==1?"right":"left")+" hit="+(id.empty()?"none":id)+" interaction="+std::to_string(!id.empty()&&distance<=12&&runtime->hasInteraction(id)));bool interacted=false;if(!id.empty()&&distance<=12&&runtime->hasInteraction(id)){runtime->interact(id);interacted=true;}else if(index==1)interacted=runtime->input("primary","controller");if(interacted){auto feedback=xrValue<XrHapticActionInfo>(XR_TYPE_HAPTIC_ACTION_INFO);feedback.action=haptic_;feedback.subactionPath=handPaths_[index];auto vibration=xrValue<XrHapticVibration>(XR_TYPE_HAPTIC_VIBRATION);vibration.duration=25000000;vibration.frequency=XR_FREQUENCY_UNSPECIFIED;vibration.amplitude=.25f;(void)xrApplyHapticFeedback(session_,&feedback,reinterpret_cast<const XrHapticBaseHeader*>(&vibration));}}}
  for(auto& [id,text]:runtime->takeTextChanges()){const auto found=textDefinitions_.find(id);if(found==textDefinitions_.end())continue;auto job=found->second;job.text=std::move(text);jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[&](const auto& queued){return queued.id==id;}),jobs_.end());jobs_.push_back(std::move(job));}
 }
 
@@ -143,7 +145,7 @@ void App::frame(){
   auto locate=xrValue<XrViewLocateInfo>(XR_TYPE_VIEW_LOCATE_INFO);locate.viewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;locate.displayTime=timing.predictedDisplayTime;locate.space=space_;auto state=xrValue<XrViewState>(XR_TYPE_VIEW_STATE);std::uint32_t count=0;check(xrLocateViews(session_,&locate,&state,2,&count,views.data()),"xrLocateViews");
   render=timing.shouldRender==XR_TRUE&&count==2&&(state.viewStateFlags&XR_VIEW_STATE_POSITION_VALID_BIT)&&(state.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT);for(const auto& view:views)render=render&&vrValidPose(pose(view.pose))&&validFov(view.fov);
   focused_=state_==XR_SESSION_STATE_FOCUSED&&resumed_;
-  if(focused_){const XrActiveActionSet active{actionSet_,XR_NULL_PATH};auto sync=xrValue<XrActionsSyncInfo>(XR_TYPE_ACTIONS_SYNC_INFO);sync.countActiveActionSets=1;sync.activeActionSets=&active;const auto result=xrSyncActions(session_,&sync);if(result==XR_SESSION_NOT_FOCUSED){focused_=false;resetEdges();}else check(result,"xrSyncActions");}
+  if(focused_){const XrActiveActionSet active{actionSet_,XR_NULL_PATH};auto sync=xrValue<XrActionsSyncInfo>(XR_TYPE_ACTIONS_SYNC_INFO);sync.countActiveActionSets=1;sync.activeActionSets=&active;const auto result=xrSyncActions(session_,&sync);if(result==XR_SESSION_NOT_FOCUSED){focused_=false;voice_.setActive(false);resetEdges();}else check(result,"xrSyncActions");}
   else resetEdges();
   updateWorld(timing.predictedDisplayTime,dt,stageHead,headTracked);
   if(done_)render=false;
@@ -159,8 +161,8 @@ void App::frame(){
   }
   if(render){
    auto* runtime=navigator_->current();const bool drawWorld=runtime&&!preparing_&&!navigator_->loading();
-   for(std::size_t index=0;index<2;++index){auto& eye=eyes_[index];require(eye.acquired&&eye.waited,"Stereo image ownership is incomplete.");glBindFramebuffer(GL_FRAMEBUFFER,eye.framebuffer);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,eye.images[eye.index].image,0);const GLenum draw=GL_COLOR_ATTACHMENT0;glDrawBuffers(1,&draw);require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"The OpenXR eye framebuffer is incomplete.");const auto camera=runtime?vrStageToWorld(rig_,pose(views[index].pose)):pose(views[index].pose);renderer_.begin(camera,projection(views[index].fov),static_cast<int>(eye.width),static_cast<int>(eye.height),drawWorld?runtime->world().background:"#07141C");if(drawWorld)renderer_.world(*runtime);if(panelOpen_&&panelTexture_)renderer_.panel(panelTexture_,panel_);
-    if(focused_&&headTracked)for(const auto& input:hands_)if(input.tracked){const auto aim=runtime?vrStageToWorld(rig_,input.aim):input.aim;const VrRay ray{aim.position,vrRotate(aim.orientation,{0,0,-1})};double distance=5;if(panelOpen_){if(auto point=vrBrowserRayHit(ray,panel_)){distance=point->distance;}}else if(drawWorld){distance=12;(void)raycast(*runtime,ray,&distance);}renderer_.ray(ray,distance,true);}
+   for(std::size_t index=0;index<2;++index){auto& eye=eyes_[index];require(eye.acquired&&eye.waited,"Stereo image ownership is incomplete.");glBindFramebuffer(GL_FRAMEBUFFER,eye.framebuffer);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,eye.images[eye.index].image,0);const GLenum draw=GL_COLOR_ATTACHMENT0;glDrawBuffers(1,&draw);require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"The OpenXR eye framebuffer is incomplete.");const auto camera=runtime?vrStageToWorld(rig_,pose(views[index].pose)):pose(views[index].pose);renderer_.begin(camera,projection(views[index].fov),static_cast<int>(eye.width),static_cast<int>(eye.height),drawWorld?runtime->world().background:"#07141C");if(drawWorld)renderer_.world(*runtime);if(drawWorld&&!panelOpen_&&focused_&&headTracked)renderer_.aim(spellAim_);if(panelOpen_&&panelTexture_)renderer_.panel(panelTexture_,panel_);
+    if(focused_&&headTracked)for(std::size_t handIndex=0;handIndex<hands_.size();++handIndex)if(const auto& input=hands_[handIndex];input.tracked&&!(handIndex==1&&!panelOpen_&&spellAim_.valid)){const auto aim=runtime?vrStageToWorld(rig_,input.aim):input.aim;const VrRay ray{aim.position,vrRotate(aim.orientation,{0,0,-1})};double distance=5;if(panelOpen_){if(auto point=vrBrowserRayHit(ray,panel_)){distance=point->distance;}}else if(drawWorld){distance=12;(void)raycast(*runtime,ray,&distance);}renderer_.ray(ray,distance,true);}
     require(glGetError()==GL_NO_ERROR,"OpenGL ES reported an error during stereo rendering.");
    }
   }
@@ -168,6 +170,7 @@ void App::frame(){
  }catch(...){finish(false,false);throw;}
 }
 void App::shutdown() noexcept {
+ voice_.setActive(false);voice_.leave();
  resetEdges();focused_=running_=false;
  try{
   if(display_!=EGL_NO_DISPLAY&&context_!=EGL_NO_CONTEXT)eglMakeCurrent(display_,surface_,surface_,context_);
@@ -192,7 +195,7 @@ void App::run(){
  while(!done_&&!app_->destroyRequested){
   int messages=0;android_poll_source* source=nullptr;int result=0;bool first=true;
   while((result=ALooper_pollOnce(first&&!running_?100:0,nullptr,&messages,reinterpret_cast<void**>(&source)))>=0){first=false;if(source)source->process(app_,source);if(done_||app_->destroyRequested)break;}
-  if(done_||app_->destroyRequested)break;events();if(running_)frame();
+  if(done_||app_->destroyRequested)break;events();pollVoice();if(running_)frame();
  }
  if(!app_->destroyRequested)ANativeActivity_finish(app_->activity);shutdown();
 }

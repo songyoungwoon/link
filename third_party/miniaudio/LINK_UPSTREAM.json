@@ -1,0 +1,6 @@
+{
+  "upstream": "https://github.com/mackron/miniaudio.git",
+  "version": "0.11.25",
+  "commit": "9634bedb5b5a2ca38c1ee7108a9358a4e233f14d",
+  "notes": "Unmodified upstream sources, non-build examples/tests/docs and Git metadata omitted. Standard library implementations only; no custom cryptography."
+}

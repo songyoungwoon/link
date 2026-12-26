@@ -17,10 +17,10 @@ Windows의 Android Studio SDK Manager에서 다음 도구를 준비합니다. �
 | Android SDK CMake | 3.22.1 |
 | Android SDK Platform-Tools | `adb` 포함 |
 
-저장소 루트에서 실행합니다.
+APK 빌드와 USB 설치 도구는 개발용 PowerShell 스크립트로 `scripts/`에 보관합니다. 저장소 루트에서 실행합니다.
 
 ```powershell
-.\LINK_QUEST_BUILD.cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-quest.ps1
 ```
 
 결과는 `build/quest/LINK-Quest-debug.apk`이며 같은 폴더에 SHA-256과 `build-info.json`이 생성됩니다. 처음 빌드할 때 `build/quest/signing/debug.keystore`에 개발용 서명 키를 만듭니다. `build/` 전체는 Git에서 제외됩니다. 동일한 앱을 계속 업데이트하려면 이 로컬 키를 보존하세요. 실행기는 기존 앱을 삭제하지 않습니다.
@@ -45,7 +45,7 @@ APK에는 모든 기본 `native/worlds` 월드와 필요한 자산·라이선스
 4. 아래 실행기로 APK를 설치하고 시작합니다.
 
 ```powershell
-.\LINK_QUEST_INSTALL.cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-quest.ps1 -Launch
 ```
 
 설치기에는 연결된 온라인·승인된 ADB 기기가 정확히 한 대 있어야 합니다. 여러 기기가 연결돼 있다면 Quest의 일련번호를 지정합니다.
@@ -137,3 +137,15 @@ ctest --test-dir build/gles -R 'link_quest_gles_renderer|link_decimal_portabilit
 ```powershell
 python native/tests/quest_apk_integration.py --apk build/quest/LINK-Quest-debug.apk --worlds native/worlds --output build/quest/verification.json
 ```
+
+## 눈높이와 게임 공격
+
+Quest 앱은 월드에 입장할 때 현재 추적 기준에 대해 월드가 지정한 시작 눈높이를 한 번 맞춥니다. LINK Game의 시작 눈높이는 1.65m입니다. 이후 실제 고개 움직임과 숙이기는 1:1로 유지하고 눈·양쪽 컨트롤러·공격 광선에 같은 좌표 보정을 적용합니다. X/A 재중앙 정렬은 현재 플레이어의 가로 위치를 유지하면서 방향과 기준 눈높이를 다시 맞춥니다.
+
+LINK Game 주문 팔레트는 시야 중앙 아래에 배치합니다. 배경판은 광선을 가로채지 않으며 주문 버튼은 계속 선택할 수 있습니다. 오른쪽 트리거는 선택한 마법을 시전하고, 검을 선택했으면 빈 공간에서도 휘두르기를 표시합니다. 근처 정면의 적에게 보내는 공격 요청은 서버가 거리·쿨다운·피해를 판정합니다.
+
+## 마법 조준선
+
+LINK Game에서 화염구·서리·번개를 선택하면 오른손 컨트롤러에서 조준선이 나오고, 끝의 원형 점이 예상 명중 위치를 표시합니다. 적의 현재 충돌 범위를 겨누면 붉은색으로 바뀝니다. 오른손을 움직여 조준하고 트리거로 발사합니다. PC 일반 모드에서는 시점을 맞춘 뒤 F 또는 클릭으로 발사합니다.
+
+조준점은 서버가 받은 플레이어 위치·주문 사거리·몬스터 충돌체·지면을 기준으로 계산한 미리 보기입니다. 실제 피해는 서버가 판정하며 움직이는 적이나 통신 지연에 따라 결과가 달라질 수 있습니다. 현재 서버의 일반 건축물·나무 충돌은 마법에 적용되지 않으며 조준선도 이를 명중으로 표시하지 않습니다. 검·자기 치유·메뉴·추적 중단 상태에서는 마법 조준점을 숨깁니다. 머리 추적이나 손 움직임을 지연시키는 보정은 추가하지 않습니다.

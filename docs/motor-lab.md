@@ -8,7 +8,7 @@ MOTOR LAB은 LINK Browser에서 부품별로 구성된 자동차를 살펴보고
 link://local/motor-lab
 ```
 
-`LINK_MOTOR_LAB.cmd`를 실행하면 이 주소를 곧바로 엽니다. 이 실행기는 먼저 빌드한 `build/native/Release/LINK.exe`를 사용하며, 실행 파일이 없으면 빌드 명령을 안내합니다.
+`LINK_START.cmd`로 브라우저 홈을 연 뒤 **Motor Lab**을 선택합니다. 이 실행기는 먼저 빌드한 `build/native/Release/LINK.exe`를 사용하며, 실행 파일이 없으면 빌드 명령을 안내합니다.
 
 최신 소스로 브라우저를 빌드하면 월드와 모델이 실행 폴더에 함께 복사됩니다. 기존 LINK 실행 파일만 다른 컴퓨터로 옮겼다면 갱신된 `worlds/motor-lab` 폴더도 필요합니다.
 

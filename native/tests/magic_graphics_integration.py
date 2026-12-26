@@ -123,6 +123,7 @@ def main() -> None:
             assert native_report["initialHp"] == audit["initialHp"] and native_report["finalHp"] > native_report["initialHp"]
             assert native_report["liveTexturesAfterHome"] == native_report["liveModelsAfterHome"] == 0
             assert native_report["gpuCaptures"] == 5 and native_report["renderedFrames"] >= 8
+            assert native_report["freeCursorPalette"] and native_report["uiDoesNotCast"] and native_report["resumeClickConsumed"]
             assert audit["joinedCharacters"] == 1
             assert audit["acceptedSpells"] == ["fireball", "frost", "lightning", "heal"], audit["acceptedSpells"]
             assert audit["costs"] == [14, 18, 24, 25], audit["costs"]

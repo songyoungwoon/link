@@ -65,6 +65,8 @@ def main():
                 assert report["queuedCasts"] == 3 and report["manaSpent"] > 45
                 for name in ("fireballShared", "flightAbovePlayerBounds", "frostShared", "lightningBeamShared", "spellSelection", "statusSuppressesCasting", "privateMana", "fixedParticleIds", "staleEffectsHidden"):
                     assert report[name] is True, name
+                for name in ("paletteRaycast", "paletteCentered", "paletteButtonsInteractive", "meleePrimaryMiss", "meleeNearestLiveTarget", "meleeControllerAim", "meleeAcceptedPose", "meleeSuppressionGuards", "meleeSingleIntent", "meleeDirectClick", "meleeReachBounded", "meleeConeBounded", "magicFreeAimSharedDirection", "magicFreeAimIgnoresMonsterCenter", "magicFreeAimGuards"):
+                    assert report[name] is True, name
                 assert report["fullCapScriptBudget"] is True and report["fullCapCleanup"] is True
                 assert report["fullCapProjectiles"] == 16 and report["fullCapEffects"] == 16 and report["fullCapStatuses"] == 12
                 assert report["fullCapFrames"] == 96
@@ -79,7 +81,7 @@ def main():
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=5)
-    print("PASS actual magic world: two native shared clients, real server spell costs and flight, above-player-height fireball/frost particles, shared lightning beam, semantic selection and menu isolation, fixed particle IDs and stale-state cleanup; no GPU/headset claim")
+    print("PASS actual magic world: two native shared clients, real server spell costs and flight, above-player-height fireball/frost particles, shared lightning beam, semantic selection, centered palette, shared offensive free-aim direction, melee controller reach/cone/menu guards, fixed particle IDs and stale-state cleanup; no GPU/headset claim")
 
 
 if __name__ == "__main__":

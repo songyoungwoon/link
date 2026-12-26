@@ -226,12 +226,13 @@ void rasterize(const VrBrowser& browser,Raster& raster){
     }else raster.text(wide(widget.label),{rect.left+13,rect.top+1,rect.right-13,rect.bottom-1},widget.accent?31:25,
       !widget.enabled?RGB(165,180,184):widget.accent?RGB(255,255,255):ink,widget.accent,true);
   }
-  if(!browser.keyboardOpen()){
+  if(!browser.keyboardOpen()&&browser.bookmarks().empty()){
     raster.text(browser.home()?L"Your next world starts here.":L"Every world is one address away.",{180,660,1356,712},32,ink,false,true);
     raster.text(L"Point a controller and press the trigger to select.",{160,725,1376,772},26,muted,false,true);
     raster.text(L"Select the address field to open the VR keyboard.",{160,774,1376,819},24,muted,false,true);
   }
   std::string status=browser.error().empty()?browser.status():browser.error();
+  if(status.empty()&&!browser.voiceSummary().empty())status=browser.voiceSummary();
   if(status.empty())status=browser.busy()?"Opening world...":"Point + trigger to select  /  Right stick click: browser  /  B: exit VR";
   raster.text(wide(status),{84,981,1452,1016},23,browser.error().empty()?muted:RGB(169,64,53));
 }

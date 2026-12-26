@@ -28,6 +28,152 @@ bool ownedEntity(const Value::Map& state,const char* list,const std::string& own
   for(const auto& item:magic(state).at(list).array()){const auto& value=item.map();if(value.at("owner").string()==owner&&value.at("spell").string()==spell){if(y)*y=valueVec3(value.at("position"))[1];return true;}}
   return false;
 }
+// These fixtures exercise the real authored hooks without sending fabricated
+// poses or combat state to a server. Damage and cooldowns remain server-owned.
+Value::Map inputRegression(std::shared_ptr<const World> world,const Value::Map& seed,LogFn log){
+  using Intent=std::pair<std::string,Value::Map>;
+  std::vector<Intent> intents;
+  Runtime runtime(world,log);
+  const Vec3 acceptedEye={37,1.65,-10},viewPosition={90,1.65,80};
+  runtime.setViewerState(viewer(viewPosition,{0,0,-1}));
+  runtime.setActionSink([&](const std::string& kind,Value::Map payload){intents.emplace_back(kind,std::move(payload));return true;});
+  runtime.start();
+  const auto fixture=[&]{
+    auto state=seed;
+    state.at("self").map()["position"]=vecValue(acceptedEye);
+    state.at("self").map()["hp"]=100;
+    auto& monsters=std::get<Value::Array>(state.at("monsters").data);
+    require(monsters.size()==12,"Melee regression needs the twelve authored server monster slots");
+    for(auto& value:monsters){value.map()["active"]=false;value.map()["hp"]=0;}
+    return state;
+  };
+  const auto monster=[&](Value::Map& state,std::size_t index,Vec3 offset,bool active=true,double hp=100){
+    auto& value=std::get<Value::Array>(state.at("monsters").data).at(index).map();
+    value["position"]=vecValue({acceptedEye[0]+offset[0],offset[1],acceptedEye[2]+offset[2]});
+    value["active"]=active;value["hp"]=hp;
+    return value.at("id").string();
+  };
+  double tick=seed.at("tick").number();
+  const auto publish=[&](Value::Map state){state["tick"]=++tick;runtime.setSharedState(std::move(state));runtime.update(.02);};
+  const auto swing=[&]{return runtime.find("weapon_control").state.at("swing").number();};
+  const auto expectIntent=[&](std::size_t before,const std::string& target,const char* reason){
+    require(intents.size()==before+1,reason);
+    const auto& intent=intents.back();
+    require(intent.first=="attack"&&intent.second.size()==1&&intent.second.contains("target")&&intent.second.at("target").string()==target,reason);
+  };
+  const auto pickable=[&](const std::string& id){
+    const auto& nodes=runtime.nodes();
+    const auto found=std::find_if(nodes.begin(),nodes.end(),[&](const auto& node){return node.definition.id==id;});
+    require(found!=nodes.end(),"Required palette Element is missing");
+    auto index=static_cast<std::size_t>(found-nodes.begin());
+    while(index!=noParent){if(!nodes[index].definition.raycast)return false;index=nodes[index].definition.parent;}
+    return true;
+  };
+  publish(fixture());
+  require(!runtime.find("magic_plate").definition.raycast,"Decorative magic plate must not consume right-trigger rays");
+  require(runtime.find("magic_control").definition.raycast,"Palette buttons must retain an interactive ancestor");
+  const auto& palette=runtime.find("magic_control");
+  require(palette.transform.visible&&std::abs(palette.transform.position[0]-viewPosition[0])<.00001&&std::abs(palette.transform.position[1]-(viewPosition[1]-.55))<.00001&&std::abs(palette.transform.position[2]-(viewPosition[2]-2.6))<.00001,"Magic palette must stay centered below the viewer without a sideways offset");
+  for(const char* spell:{"fireball","frost","lightning","heal","melee"}){
+    const auto id=std::string("select_")+spell;
+    for(const char* part:{"_base","_rune"}){
+      const auto element=id+part;
+      require(pickable(element)&&runtime.hasInteraction(element),"Every explicit spell button must remain selectable");
+      require(runtime.interact(element)==id&&runtime.find("magic_control").state.at("selected").string()==spell,"Spell button must route to its own selection hook");
+    }
+  }
+  require(intents.empty(),"Selecting a palette button must not leak a primary combat intent");
+  runtime.input("spell_melee","controller");
+  auto before=intents.size();auto beforeSwing=swing();
+  require(runtime.input("primary","controller"),"Controller primary event must reach the authored melee hook");
+  require(swing()==beforeSwing+1&&intents.size()==before,"A melee miss must swing locally without inventing a server target");
+  // No competing valid target can hide a broken reach or cone guard here.
+  for(const auto& [offset,reason]:std::array<std::pair<Vec3,const char*>,3>{{
+      {{0,0,-3.50005},"An otherwise valid target just beyond 3.5m must not queue an attack"},
+      {{0,0,.3},"A lone target behind the controller must not queue an attack"},
+      {{.5,0,-.1},"A lone nearby target outside the forward cone must not queue an attack"}}}){
+    auto outside=fixture();monster(outside,0,offset);publish(std::move(outside));
+    before=intents.size();beforeSwing=swing();runtime.input("primary","controller");
+    require(intents.size()==before&&swing()==beforeSwing+1,reason);
+  }
+  auto state=fixture();
+  const auto acceptedTarget=monster(state,0,{0,0,-3.4});
+  publish(state);before=intents.size();beforeSwing=swing();runtime.input("primary","controller");
+  expectIntent(before,acceptedTarget,"Melee reach must use accepted self foot position, independently of viewer position");
+  require(swing()==beforeSwing+1,"One valid melee primary must increment the local swing exactly once");
+  state=fixture();
+  monster(state,0,{0,0,.3});             // Closer, behind the controller.
+  monster(state,1,{0,0,-.2},true,0);     // Closer, dead.
+  monster(state,2,{0,0,-3.5001});        // In front, beyond authoritative reach.
+  monster(state,3,{0,0,-3.2});           // Valid, but farther away.
+  const auto nearest=monster(state,4,{.4,0,-1.6});
+  monster(state,5,{.5,0,-.1});           // Closer, outside the forward cone.
+  monster(state,6,{0,0,-.1},false,100);  // Closer, inactive.
+  publish(state);before=intents.size();runtime.input("primary","controller");
+  expectIntent(before,nearest,"Melee primary must select exactly one nearest living, active, in-reach forward target");
+  state=fixture();monster(state,0,{0,0,-.4});
+  const auto rightTarget=monster(state,1,{2,0,0});
+  runtime.setViewerState(viewer(viewPosition,{.8,.6,0}));publish(state);
+  before=intents.size();runtime.input("primary","controller");
+  expectIntent(before,rightTarget,"Horizontal melee direction must follow the rotated controller rather than head/camera forward");
+  runtime.input("menu","controller");runtime.update(.02);
+  require(runtime.find("journey_hud").state.at("statusOpen").boolean(),"Melee guard fixture must open the real status menu");
+  before=intents.size();beforeSwing=swing();runtime.input("primary","controller");runtime.interact("select_fireball_base");
+  require(intents.size()==before&&swing()==beforeSwing&&runtime.find("magic_control").state.at("selected").string()=="melee","An open status menu must suppress swings, attack intents and palette changes");
+  runtime.input("menu","controller");
+  state.at("self").map()["hp"]=0;publish(state);
+  before=intents.size();beforeSwing=swing();runtime.input("primary","controller");
+  require(intents.size()==before&&swing()==beforeSwing,"A dead player must not swing or send attack intents");
+  {
+    Runtime disconnected(world,log);disconnected.setViewerState(viewer(viewPosition,{0,0,-1}));
+    disconnected.setActionSink([&](const std::string& kind,Value::Map payload){intents.emplace_back(kind,std::move(payload));return true;});
+    disconnected.start();disconnected.input("spell_melee","controller");
+    const double stoppedSwing=disconnected.find("weapon_control").state.at("swing").number();
+    before=intents.size();disconnected.input("primary","controller");
+    require(intents.size()==before&&disconnected.find("weapon_control").state.at("swing").number()==stoppedSwing,"A world without an accepted shared snapshot must not swing or send attack intents");
+  }
+  state.at("self").map()["hp"]=100;publish(state);
+  const auto directElement=rightTarget+"_skin";
+  require(runtime.hasInteraction(directElement),"An authored monster must keep its explicit ray interaction");
+  before=intents.size();beforeSwing=swing();
+  require(runtime.interact(directElement)==rightTarget,"A direct monster click must route to its own authored hook");
+  expectIntent(before,rightTarget,"A direct monster click must emit one attack intent without duplicate primary dispatch");
+  require(swing()==beforeSwing+1,"A direct monster click must swing exactly once");
+  // The host converges the controller ray into the existing weaponForward
+  // field. Both actual authored input routes must preserve that direction,
+  // including when an explicit monster interaction points somewhere else.
+  const Vec3 freeAim{.36,.48,-.8};
+  auto freeState=fixture();const auto offAxisTarget=monster(freeState,0,{-8,0,2});
+  freeState.at("magic").map()["mana"]=100;
+  for(auto& entry:std::get<Value::Array>(freeState.at("magic").map().at("cooldowns").data))entry.map()["remaining"]=0;
+  runtime.setViewerState(viewer(viewPosition,freeAim));publish(freeState);
+  const auto expectCast=[&](std::size_t offset,const std::string& spell){
+    require(intents.size()==offset+1,"A free-aim action must enqueue exactly one cast intent");
+    const auto& intent=intents.back();
+    require(intent.first=="cast"&&intent.second.size()==2&&intent.second.contains("spell")&&intent.second.contains("direction")&&intent.second.at("spell").string()==spell,"A free-aim action may only send spell and direction, never a target or origin");
+    const auto direction=valueVec3(intent.second.at("direction"));
+    for(std::size_t axis=0;axis<3;++axis)require(std::abs(direction[axis]-freeAim[axis])<1e-12,"Offensive casting must preserve the supplied free-aim direction instead of snapping to the clicked monster center");
+  };
+  for(const auto& [action,spell]:std::array<std::pair<const char*,const char*>,3>{{{"spell_1","fireball"},{"spell_2","frost"},{"spell_3","lightning"}}}){
+    runtime.input(action,"controller");before=intents.size();beforeSwing=swing();
+    runtime.input("primary","controller");expectCast(before,spell);
+    const auto primary=intents.back().second;
+    before=intents.size();runtime.interact(offAxisTarget+"_skin");expectCast(before,spell);
+    const auto primaryDirection=valueVec3(primary.at("direction"));
+    require(primaryDirection==valueVec3(intents.back().second.at("direction")),"Primary and monster-interaction casts must agree on the exact targeting vector");
+    require(swing()==beforeSwing,"Offensive free-aim casts must not leak a melee swing");
+  }
+  runtime.input("menu","controller");before=intents.size();
+  runtime.input("primary","controller");runtime.interact(offAxisTarget+"_skin");
+  require(intents.size()==before,"Status menu must suppress both free-aim casting routes");
+  runtime.input("menu","controller");freeState.at("self").map()["hp"]=0;publish(freeState);before=intents.size();
+  runtime.input("primary","controller");runtime.interact(offAxisTarget+"_skin");
+  require(intents.size()==before,"A dead player must not cast through either free-aim input route");
+  const auto expectedBindings=std::count_if(world->nodes.begin(),world->nodes.end(),[](const auto& node){return !node.script.empty();});
+  require(runtime.activeBindings()==static_cast<std::size_t>(expectedBindings),"Melee input fixtures must keep every authored Script binding active");
+  return {{"paletteRaycast",true},{"paletteCentered",true},{"paletteButtonsInteractive",true},{"meleePrimaryMiss",true},{"meleeReachBounded",true},{"meleeConeBounded",true},{"meleeNearestLiveTarget",true},{"meleeControllerAim",true},{"meleeAcceptedPose",true},{"meleeSuppressionGuards",true},{"meleeSingleIntent",true},{"meleeDirectClick",true},{"magicFreeAimSharedDirection",true},{"magicFreeAimIgnoresMonsterCenter",true},{"magicFreeAimGuards",true}};
+}
+
 int run(const std::vector<std::string>& args){
  try{
   std::string root,address;for(std::size_t i=1;i<args.size();++i){if(args[i]=="--worlds"&&i+1<args.size())root=args[++i];else if(args[i]=="--address"&&i+1<args.size())address=args[++i];else throw std::runtime_error("Usage: magic_world_probe --worlds ROOT --address link://IPv4:port/link-game");}
@@ -42,6 +188,8 @@ int run(const std::vector<std::string>& args){
   require(!caster.find("magic_hand").transform.visible&&!caster.find("magic_projectile_fx").transform.visible&&!caster.find("magic_impact_fx").transform.visible,"Disconnected magic presentation must start hidden");
   SharedSession first(address,"","Mage One"),second(address,"","Mage Two");
   auto own=waitSnapshot(first),peer=waitSnapshot(second);const auto owner=first.playerId();const auto pose=valueVec3(own.at("self").map().at("position"));first.updatePose(pose,0);second.updatePose(valueVec3(peer.at("self").map().at("position")),0);
+  const auto inputReport=inputRegression(world,own,log);
+  require(errors.empty(),errors.empty()?"":"Authored melee input regression failed: "+errors.front());
   caster.setViewerState(viewer(pose,{0,1,0}));observer.setViewerState(viewer(valueVec3(peer.at("self").map().at("position")),{0,0,-1}));
   int snapshots=0,queued=0;bool sinkContract=true;
   caster.setActionSink([&](const std::string& kind,Value::Map payload){
@@ -151,7 +299,9 @@ int run(const std::vector<std::string>& args){
   require(!caster.find("magic_projectile_fx").transform.visible&&!caster.find("magic_impact_fx").transform.visible&&!caster.find("magic_lightning_beam").transform.visible,"Empty fresh state failed to clear saturated magic presentation");
   require(caster.particleCount()==256&&observer.particleCount()==256,"Magic cleanup changed fixed pool sizes");
   require(errors.empty()&&caster.activeBindings()==bindings&&observer.activeBindings()==bindings,"Actual authored bindings failed during the complete magic flow");
-  std::cout<<Value(Value::Map{{"passed",true},{"headless",true},{"graphicsVerified",false},{"headsetVerified",false},{"nodes",static_cast<double>(world->nodes.size())},{"bindings",static_cast<double>(bindings)},{"bindingErrors",static_cast<double>(errors.size())},{"activePlayers",active},{"networkSnapshots",snapshots},{"particleCount",static_cast<double>(caster.particleCount())},{"queuedCasts",queued},{"fireballShared",fireVisible&&peerFire},{"flightAbovePlayerBounds",highFlight},{"frostShared",true},{"lightningBeamShared",true},{"spellSelection",true},{"statusSuppressesCasting",true},{"privateMana",true},{"manaSpent",initialMana-afterLightning},{"fixedParticleIds",true},{"staleEffectsHidden",true},{"fullCapScriptBudget",true},{"fullCapProjectiles",16},{"fullCapEffects",16},{"fullCapStatuses",12},{"fullCapFrames",96},{"fullCapCleanup",true}}).display()<<'\n';return 0;
+  auto report=Value::Map{{"passed",true},{"headless",true},{"graphicsVerified",false},{"headsetVerified",false},{"nodes",static_cast<double>(world->nodes.size())},{"bindings",static_cast<double>(bindings)},{"bindingErrors",static_cast<double>(errors.size())},{"activePlayers",active},{"networkSnapshots",snapshots},{"particleCount",static_cast<double>(caster.particleCount())},{"queuedCasts",queued},{"fireballShared",fireVisible&&peerFire},{"flightAbovePlayerBounds",highFlight},{"frostShared",true},{"lightningBeamShared",true},{"spellSelection",true},{"statusSuppressesCasting",true},{"privateMana",true},{"manaSpent",initialMana-afterLightning},{"fixedParticleIds",true},{"staleEffectsHidden",true},{"fullCapScriptBudget",true},{"fullCapProjectiles",16},{"fullCapEffects",16},{"fullCapStatuses",12},{"fullCapFrames",96},{"fullCapCleanup",true}};
+  report.insert(inputReport.begin(),inputReport.end());
+  std::cout<<Value(std::move(report)).display()<<'\n';return 0;
  }catch(const std::exception& error){std::cerr<<"Magic world probe failed: "<<error.what()<<'\n';return 2;}
 }
 }

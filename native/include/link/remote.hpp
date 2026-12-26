@@ -13,6 +13,16 @@ struct RemoteLink {
   std::string authority() const;
 };
 RemoteLink parseRemoteLink(const std::string& address);
+// Optional process-local resource-cache-v1. Defaults off for library consumers.
+// The body budget includes retained entries and one reserved conditional reply;
+// ordinary returned-resource/snapshot allocations keep their existing limits.
+struct RemoteResourceCacheStats {
+  std::size_t bytes=0,maxBytes=0,entries=0,peakOwnedBytes=0;
+  std::uint64_t hits=0,misses=0,networkBodyBytes=0,avoidedBodyBytes=0,legacyFallbacks=0;
+};
+void configureRemoteResourceCache(bool enabled,std::size_t maxBytes=32*1024*1024);
+void clearRemoteResourceCache();
+RemoteResourceCacheStats remoteResourceCacheStats();
 // One sequential connection per world load. Connects lazily after validating the
 // first resource, observes cancellation, and closes immediately on any failure.
 // Not thread safe: a loader owns its session exclusively.

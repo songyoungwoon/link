@@ -11,6 +11,7 @@
 #include "link/model_renderer.hpp"
 #include "link/model.hpp"
 #include "link/environment.hpp"
+#include "link/frustum.hpp"
 #include "model_shaders.hpp"
 #include <bit>
 #include <algorithm>
@@ -227,7 +228,7 @@ struct NativeModels::Impl {
   GlApi gl;GLuint program=0,depthProgram=0,skyProgram=0,shadowTexture=0,shadowFramebuffer=0,radianceTexture=0,irradianceTexture=0,specularTexture=0;std::map<std::string,Asset> assets;
   bool advanced=false,shadowReady=false;std::size_t gpuLimit=legacyGpuBudget,mapCount=0,shadowPasses=0;std::uint64_t shadowHash=0;
   ModelMatrix lightViewProjection=identityMatrix();
-  std::size_t gpuBytes=0,triangleCount=0;
+  std::size_t gpuBytes=0,triangleCount=0,colorDrawCalls=0,frustumCulledModels=0;
   std::map<std::string,GLint> uniforms;
 
   GLint uniform(const char* name){auto found=uniforms.find(name);if(found!=uniforms.end())return found->second;const auto value=gl.GetUniformLocation(program,name);uniforms.emplace(name,value);return value;}
@@ -322,7 +323,7 @@ void NativeModels::clear() noexcept {
     for(auto id:{p.shadowTexture,p.radianceTexture,p.irradianceTexture,p.specularTexture})if(id)glDeleteTextures(1,&id);
     for(auto id:{p.program,p.depthProgram,p.skyProgram})if(id&&p.gl.DeleteProgram)p.gl.DeleteProgram(id);
   }
-  p.assets.clear();p.uniforms.clear();p.program=p.depthProgram=p.skyProgram=p.shadowTexture=p.shadowFramebuffer=p.radianceTexture=p.irradianceTexture=p.specularTexture=0;p.gpuBytes=p.triangleCount=p.mapCount=p.shadowPasses=0;p.advanced=p.shadowReady=false;p.shadowHash=0;
+  p.assets.clear();p.uniforms.clear();p.program=p.depthProgram=p.skyProgram=p.shadowTexture=p.shadowFramebuffer=p.radianceTexture=p.irradianceTexture=p.specularTexture=0;p.gpuBytes=p.triangleCount=p.mapCount=p.shadowPasses=p.colorDrawCalls=p.frustumCulledModels=0;p.advanced=p.shadowReady=false;p.shadowHash=0;
 }
 void NativeModels::load(const World& world){
   clear();if(world.models.empty()&&!world.lighting)return;
@@ -405,7 +406,17 @@ void NativeModels::drawSky(const World& world,const ModelMatrix& view,const Mode
 }
 void NativeModels::draw(const RuntimeNode& node,const World& world,const Material& style,const ModelMatrix& modelMatrix,const ModelMatrix& viewMatrix){
  auto& p=*impl_;const auto found=p.assets.find(node.definition.geometry.model);if(found==p.assets.end()||!p.program)throw std::runtime_error("GLB model is not loaded: "+node.definition.geometry.model);
- auto& asset=found->second;const auto& model=*asset.model;DrawState state(p.gl);p.pose(asset,node);
+ auto& asset=found->second;const auto& model=*asset.model;
+ if(!asset.animated){
+  ModelMatrix projection{};glGetDoublev(GL_PROJECTION_MATRIX,projection.data());
+  const auto clip=multiplyMatrix(projection,multiplyMatrix(viewMatrix,modelMatrix));
+  auto minimum=model.minimum,maximum=model.maximum;
+  // The optional toon outline extrudes along a unit local normal.
+  const double padding=style.shading=="toon"?std::max(0.,style.outline):0.;
+  for(std::size_t axis=0;axis<3;++axis){minimum[axis]-=padding;maximum[axis]+=padding;}
+  if(!aabbIntersectsFrustum(minimum,maximum,clip)){++p.frustumCulledModels;return;}
+ }
+ DrawState state(p.gl);p.pose(asset,node);
  p.gl.UseProgram(p.program);p.integer("colorMap",0);p.integer("normalMap",1);p.integer("metallicRoughnessMap",2);p.integer("occlusionMap",3);p.integer("emissionMap",4);
  p.integer("fogEnabled",glIsEnabled(GL_FOG)?1:0);p.integer("toon",style.shading=="toon"?1:0);p.scalar("opacity",style.opacity);p.scalar("styleEmission",style.emission);p.vector("tint",color(style.color));
  matrixUniform(p.gl,p.program,"modelWorld",modelMatrix);matrixUniform(p.gl,p.program,"modelNormal",normalMatrix(modelMatrix));matrixUniform(p.gl,p.program,"lightViewProjection",p.lightViewProjection);
@@ -426,12 +437,12 @@ void NativeModels::draw(const RuntimeNode& node,const World& world,const Materia
   p.gl.Uniform4f(p.uniform("baseColor"),static_cast<float>(imported.baseColor[0]),static_cast<float>(imported.baseColor[1]),static_cast<float>(imported.baseColor[2]),static_cast<float>(imported.baseColor[3]));p.vector("emissive",imported.emissive);p.integer("doubleSided",imported.doubleSided?1:0);p.integer("unlit",imported.unlit?1:0);p.scalar("normalScale",imported.normalScale);p.scalar("occlusionStrength",imported.occlusionStrength);
   const std::array<int,5> images={imported.baseColorImage,imported.normalImage,imported.metallicRoughnessImage,imported.occlusionImage,imported.emissiveImage};const char* flags[]={"hasColorMap","hasNormalMap","hasMetallicRoughnessMap","hasOcclusionMap","hasEmissionMap"};for(unsigned unit=0;unit<images.size();++unit){const auto image=images[unit];const auto texture=image>=0?asset.images.at(image):0;p.bindImage(unit,texture);p.integer(flags[unit],texture?1:0);}p.gl.ActiveTexture(texture0);
   glFrontFace(reflected!=batch.reflected?GL_CW:GL_CCW);if(blend){glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}else{glDisable(GL_BLEND);glDepthMask(GL_TRUE);}
-  if(style.shading=="toon"&&style.outline>0&&!style.wireframe&&!blend&&!imported.doubleSided){p.integer("outlinePass",1);p.scalar("outlineWidth",style.outline);glEnable(GL_CULL_FACE);glCullFace(GL_FRONT);p.geometry(batch);}
-  p.integer("outlinePass",0);p.scalar("outlineWidth",0);if(imported.doubleSided)glDisable(GL_CULL_FACE);else{glEnable(GL_CULL_FACE);glCullFace(GL_BACK);}p.geometry(batch);
+  if(style.shading=="toon"&&style.outline>0&&!style.wireframe&&!blend&&!imported.doubleSided){p.integer("outlinePass",1);p.scalar("outlineWidth",style.outline);glEnable(GL_CULL_FACE);glCullFace(GL_FRONT);p.geometry(batch);++p.colorDrawCalls;}
+  p.integer("outlinePass",0);p.scalar("outlineWidth",0);if(imported.doubleSided)glDisable(GL_CULL_FACE);else{glEnable(GL_CULL_FACE);glCullFace(GL_BACK);}p.geometry(batch);++p.colorDrawCalls;
  };
  for(const auto* batch:opaque)drawBatch(*batch,false);for(const auto* batch:blended)drawBatch(*batch,true);
 }
-ModelGraphicsStats NativeModels::stats() const noexcept{return {impl_->gpuBytes,impl_->mapCount,impl_->shadowPasses,impl_->shadowTexture?1u:0u,impl_->radianceTexture!=0};}
+ModelGraphicsStats NativeModels::stats() const noexcept{return {impl_->gpuBytes,impl_->mapCount,impl_->shadowPasses,impl_->shadowTexture?1u:0u,impl_->radianceTexture!=0,impl_->colorDrawCalls,impl_->frustumCulledModels};}
 
 std::size_t NativeModels::count() const noexcept{return impl_->assets.size();}
 std::size_t NativeModels::triangles() const noexcept{return impl_->triangleCount;}

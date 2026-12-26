@@ -1,6 +1,8 @@
 #include "link/vr_browser.hpp"
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <set>
@@ -21,6 +23,34 @@ void checkLayout(const VrBrowser& model){
     }
   }
 }
+void bookmarkTests(){
+  check(bookmarkAddress(" link://192.168.0.2/link-game ")==std::optional<std::string>("link://192.168.0.2:8000/link-game"),"remote bookmarks normalize default ports");
+  check(bookmarkAddress("link://local/room%2Da")==std::optional<std::string>("link://local/room-a"),"local bookmarks normalize the loader world segment");
+  for(const auto& address:{"http://127.0.0.1/world","link://local/../room-a","link://local/room-a?token=secret","link://user:password@192.168.0.2/world","link://192.168.0.2:0/world","link://local/a/b","link://local/a\nb"})check(!bookmarkAddress(address),"invalid or credential-bearing bookmark rejected");
+  struct OwnedDirectory{std::filesystem::path path;~OwnedDirectory(){std::error_code ignored;const auto actual=std::filesystem::weakly_canonical(path,ignored),temporary=std::filesystem::weakly_canonical(std::filesystem::temp_directory_path(),ignored);if(!ignored&&actual.parent_path()==temporary&&actual.filename().string().starts_with("link-bookmarks-"))std::filesystem::remove_all(actual,ignored);}};
+  OwnedDirectory owned{std::filesystem::temp_directory_path()/("link-bookmarks-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))};
+  std::filesystem::create_directory(owned.path);const auto file=owned.path/"saved.links";
+  VrBrowser browser;check(browser.setBookmarkFile(file),"missing file starts with an empty saved list");browser.showHome();
+  browser.setAddress("link://192.168.0.2:8002/link-game");const auto revision=browser.revision();browser.activate("bookmark_toggle");
+  check(browser.isBookmarked(browser.address())&&browser.revision()>revision&&std::filesystem::is_regular_file(file),"save world writes persistent data and invalidates the UI");
+  checkLayout(browser);const auto open=browser.activate("bookmark_open:0");check(open&&open->kind==VrBrowserCommand::Kind::Open&&open->address==browser.address(),"saved world opens its exact normalized address");
+  VrBrowser resumed;check(resumed.setBookmarkFile(file)&&resumed.bookmarks()==browser.bookmarks(),"saved addresses survive a browser restart");
+  check(resumed.toggleBookmark("link://192.168.0.2:08002/link-game")&&resumed.bookmarks().empty(),"equivalent ports cannot create duplicate bookmarks");
+  for(int index=0;index<24;++index)check(resumed.toggleBookmark("link://local/world-"+std::to_string(index)),"bounded saved slots can be filled");
+  check(!resumed.toggleBookmark("link://local/extra")&&resumed.bookmarks().size()==BookmarkStore::maximum,"overflow keeps all previously saved entries");
+  resumed.showHome();checkLayout(resumed);check(!resumed.hit(.2,.89)||resumed.hit(.2,.89)==std::optional<std::string>("bookmarks_previous"),"pager targets are explicit");
+  resumed.activate("bookmarks_next");checkLayout(resumed);check(resumed.activate("bookmark_open:4")->address=="link://local/world-4","pagination opens the intended saved world");
+  resumed.setEditing(true);checkLayout(resumed);check(!resumed.activate("bookmark_remove:4"),"hidden saved list cannot delete during keyboard input");resumed.setEditing(false);
+  resumed.activate("bookmark_remove:4");check(resumed.bookmarks().size()==23&&!resumed.isBookmarked("link://local/world-4"),"remove affects only the selected bookmark");checkLayout(resumed);
+  resumed.showToolbar("link://local/room-a");resumed.setVoiceState(true,false,true);checkLayout(resumed);check(resumed.activate("voice_toggle")->kind==VrBrowserCommand::Kind::ToggleVoice&&!resumed.activate("voice_mute"),"voice opt-in is a host command and mic stays unavailable before joining");
+  resumed.setVoiceState(true,true,false,"Voice connected");checkLayout(resumed);check(resumed.activate("voice_mute")->kind==VrBrowserCommand::Kind::ToggleVoiceMute&&resumed.voiceSummary()=="Voice connected","mic state and summary come from the voice host");
+  resumed.setStatus("Loading",true);checkLayout(resumed);check(!resumed.activate("bookmark_open:0")&&!resumed.activate("voice_toggle"),"loading suppresses saved navigation and voice state changes");
+  {std::ofstream output(file,std::ios::binary|std::ios::trunc);output<<"LINK-BOOKMARKS 1\r\nlink://local/room-a\r\nlink://local/room%2Da\r\ninvalid\r\n";}
+  BookmarkStore recovered;check(recovered.load(file)&&recovered.entries()==std::vector<std::string>{"link://local/room-a"},"bounded loading skips malformed and duplicate rows and accepts CRLF");
+  {std::ofstream output(file,std::ios::binary|std::ios::trunc);output<<std::string(65537,'x');}
+  check(!recovered.load(file)&&recovered.entries().empty(),"oversized files are rejected without unbounded reads");
+  const auto blocked=owned.path/"directory";std::filesystem::create_directory(blocked);BookmarkStore unavailable;check(!unavailable.load(blocked)&&!unavailable.toggle("link://local/room-a")&&unavailable.entries().empty(),"failed atomic replacement cannot create a phantom saved entry");
+}
 Value layout(const VrBrowser& model){
   Value::Array list;
   for(const auto& widget:model.widgets())list.emplace_back(Value::Map{{"id",widget.id},{"x",widget.rect.x},{"y",widget.rect.y},{"width",widget.rect.width},{"height",widget.rect.height},{"enabled",widget.enabled}});
@@ -35,6 +65,7 @@ void exportLayouts(){
 int main(int argc,char** argv){
   try{
     if(argc==2&&std::string(argv[1])=="--layout"){exportLayouts();return 0;}
+    bookmarkTests();
     VrBrowser browser;browser.showHome();check(browser.home()&&!browser.editing()&&!browser.keyboardOpen()&&!browser.busy(),"home exists independently of a loaded world");checkLayout(browser);
     check(!browser.activate("made_up")&&!browser.editing(),"unknown actions cannot mutate state");
     for(const auto& [id,address]:std::vector<std::pair<std::string,std::string>>{{"enter_link","nexus"},{"gallery","heukryong"},{"room_a","room-a"},{"room_b","room-b"},{"motor_lab","motor-lab"}}){
@@ -74,6 +105,6 @@ int main(int argc,char** argv){
     check(!vrBrowserRayHit({{0,1.5,-3},{0,0,1}},panel)&&!vrBrowserRayHit({{0,1.5,0},{1,0,0}},panel)&&!vrBrowserRayHit({{0,1.5,0},{0,0,0}},panel),"back-side, parallel and zero-direction rays cannot activate UI");
     check(!vrBrowserRayHit(ray,panel,0,1.4)&&!vrBrowserRayHit(ray,panel,2.1,1.4,1)&&!vrBrowserRayHit(ray,{{0,0,0},{0,0,0,0}}),"invalid panel size, reach or orientation is rejected");
     check(!browser.hit(std::numeric_limits<double>::infinity(),.2)&&!browser.hit(-1,.2),"out-of-panel pointer cannot hit a shortcut");
-    std::cout<<"VR browser model, layout, keyboard, navigation, UTF-8 budgets and ray geometry passed\n";return 0;
+    std::cout<<"VR browser bookmarks persistence, voice controls, layout, keyboard, navigation, UTF-8 budgets and ray geometry passed\n";return 0;
   }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -30,6 +30,11 @@ std::optional<VrRay> vrControllerRay(const VrRig&,const VrPose& stageAim,bool va
 // Floor worlds retain physical headset height; elevated camera-only worlds retain
 // the initial entry altitude and all subsequent physical vertical displacement.
 VrRig vrResetRig(const World&,const VrPose& initialStageHead);
+// Explicit one-time eye-level calibration. A rigid Y translation is shared by
+// head, stereo eyes and hands; subsequent physical crouching remains 1:1.
+// Returns false without mutation for invalid input or an unchanged height.
+bool vrCalibrateEyeHeight(VrRig&,const VrPose& stageHead,double worldEyeY) noexcept;
+
 
 enum class VrTurnMode { Snap,Smooth };
 struct VrLocomotionOptions {

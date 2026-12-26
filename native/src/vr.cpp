@@ -93,6 +93,16 @@ VrRig vrResetRig(const World& world,const VrPose& initialStageHead){
   rig.position={world.eye[0]-initial[0],floor,world.eye[2]-initial[2]};return rig;
 }
 
+bool vrCalibrateEyeHeight(VrRig& rig,const VrPose& head,double worldEyeY) noexcept {
+  if(!vrValidPose(head)||!finite(rig.position)||!std::isfinite(rig.yaw)||!std::isfinite(worldEyeY))return false;
+  try{
+    const double current=vrStageToWorld(rig,head).position[1];
+    const double next=rig.position[1]+(worldEyeY-current);
+    if(!std::isfinite(next)||std::abs(next-rig.position[1])<1e-9)return false;
+    rig.position[1]=next;return true;
+  }catch(...){return false;}
+}
+
 bool vrAdvanceRig(VrRig& rig,const World& world,const VrPose& stageHead,const VrInput& input,double deltaSeconds,const VrLocomotionOptions& options){
   if(!input.focused||!input.headTracked||!vrValidPose(stageHead)||!finite(rig.position)||!std::isfinite(rig.yaw)){rig.turnArmed=false;return false;}
   const double dt=std::isfinite(deltaSeconds)?std::clamp(deltaSeconds,0.,.05):0;

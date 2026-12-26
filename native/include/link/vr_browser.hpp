@@ -1,5 +1,6 @@
 #pragma once
 #include "vr.hpp"
+#include "bookmarks.hpp"
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -18,7 +19,7 @@ struct VrBrowserWidget {
   bool enabled=true,accent=false;
 };
 struct VrBrowserCommand {
-  enum class Kind { Open,Home,Reload,Resume,Cancel,StopVr };
+  enum class Kind { Open,Home,Reload,Resume,Cancel,StopVr,ToggleVoice,ToggleVoiceMute };
   Kind kind=Kind::Open;std::string address;
 };
 struct VrBrowserPointer { double u=0,v=0,distance=0; };
@@ -30,6 +31,12 @@ std::optional<VrBrowserPointer> vrBrowserRayHit(const VrRay&,const VrPose& panel
 class VrBrowser {
 public:
   static constexpr std::size_t addressBytes=2048;
+  bool setBookmarkFile(const std::filesystem::path&);
+  const std::vector<std::string>& bookmarks() const noexcept{return bookmarks_.entries();}
+  bool toggleBookmark(const std::string&);
+  bool isBookmarked(const std::string& address) const{return bookmarks_.contains(address);}
+  void setVoiceState(bool available,bool enabled,bool muted,const std::string& summary={});
+  const std::string& voiceSummary() const noexcept{return voiceSummary_;}
   void showHome(const std::string& error={});
   void showToolbar(const std::string& currentAddress);
   bool home() const noexcept{return home_;}
@@ -51,6 +58,8 @@ public:
   std::optional<VrBrowserCommand> activate(const std::string& id);
   std::optional<VrBrowserCommand> submit();
 private:
+  BookmarkStore bookmarks_;std::size_t bookmarkPage_=0;
+  bool voiceAvailable_=false,voiceEnabled_=false,voiceMuted_=true;std::string voiceSummary_;
   bool home_=true,keyboardOpen_=false,editing_=false,busy_=false,shift_=false;
   std::string address_,status_,error_,hovered_;std::size_t revision_=1;
   void changed() noexcept{++revision_;}

@@ -33,3 +33,12 @@ Its notice is provided in APK assets/licenses/openxr/jnipp-LICENSE.
 The redistributed Android NDK libc++ shared runtime retains the upstream
 notices provided in APK assets/licenses/android-ndk-libcxx-NOTICE. The APK
 also contains LINK, OpenXR, JsonCpp, cgltf and stb_image license notices.
+
+The optional native voice build bundles libdatachannel (MPL 2.0), libjuice
+(MPL 2.0), usrsctp (BSD), libSRTP (BSD), plog (MIT), nlohmann/json (MIT),
+Mbed TLS (Apache 2.0), Opus (BSD), and miniaudio (MIT-0/Public Domain).
+Unmodified library sources retain their upstream license notices and pinned
+revision manifests under third_party. Copies of the redistribution licenses
+are provided under licenses/voice in desktop builds and APK assets/licenses/voice.
+LINK voice signaling and browser integration are Apache 2.0; upstream source
+files remain subject to their respective licenses, including MPL 2.0 source availability.

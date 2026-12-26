@@ -68,7 +68,7 @@ function Copy-QuestTree([string]$Source, [string]$Destination) {
 }
 if (-not $SkipNative) {
     Copy-Item -LiteralPath (Join-Path $questRepository 'CMakeLists.txt') -Destination $questSource -Force
-    foreach ($questTree in @('native\include','native\src','third_party','android')) {
+    foreach ($questTree in @('native\include','native\src','third_party','android','cmake')) {
         Copy-QuestTree (Join-Path $questRepository $questTree) (Join-Path $questSource $questTree)
     }
     Write-Host 'Building LINK Quest (arm64-v8a, OpenXR, OpenGL ES 3)...'
@@ -112,6 +112,7 @@ foreach ($questDependency in @('cgltf','stb_image')) {
     New-Item -ItemType Directory -Force -Path $questLicenseTarget | Out-Null
     Copy-Item -LiteralPath (Join-Path $questRepository ('third_party\' + $questDependency + '\LICENSE')) -Destination $questLicenseTarget -Force
 }
+Copy-QuestTree (Join-Path $questRepository 'third_party\voice-notices') (Join-Path $questLicenses 'voice')
 $questOpenXrLicense = Join-Path $questLicenses 'openxr'
 New-Item -ItemType Directory -Force -Path $questOpenXrLicense | Out-Null
 Copy-Item -LiteralPath (Join-Path $questRepository 'third_party\openxr-sdk\LICENSE') -Destination $questOpenXrLicense -Force
@@ -186,4 +187,4 @@ $questApkHash = (Get-FileHash -LiteralPath $questApk -Algorithm SHA256).Hash.ToL
 $questBuildInfo = [ordered]@{ package='org.link.browser'; activity='org.link.browser.LinkActivity'; abi='arm64-v8a'; minimumApi=29; targetApi=$PlatformApi; ndk=$NdkVersion; buildTools=$BuildToolsVersion; worldFiles=$questWorldIndex.Count; worldBytes=($questWorldFiles|Measure-Object Length -Sum).Sum; apkBytes=(Get-Item -LiteralPath $questApk).Length; sha256=$questApkHash; nativeBuild=$questNativeBuild; builtUtc=[DateTime]::UtcNow.ToString('o') }
 [IO.File]::WriteAllText((Join-Path $questOutput 'build-info.json'),($questBuildInfo|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
 Write-Host ('Quest APK ready: ' + $questApk)
-Write-Host 'Install on a USB-debugging-enabled Quest: .\LINK_QUEST_INSTALL.cmd'
+Write-Host 'Install on a USB-debugging-enabled Quest: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-quest.ps1 -Launch'

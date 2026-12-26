@@ -13,6 +13,8 @@ void Desktop::applyVrBrowserCommand(const VrBrowserCommand& action){
       vrBrowser_.setAddress(action.address);vrBrowserNavigationPending_=true;vrBrowserOpen_=true;vrBrowser_.setError("");vrBrowser_.setStatus("Connecting to "+action.address,true);
       SetWindowTextW(address_,wide(action.address).c_str());request(action.address);break;
     case VrBrowserCommand::Kind::Home:command(Home);break;
+    case VrBrowserCommand::Kind::ToggleVoice:toggleVoice();break;
+    case VrBrowserCommand::Kind::ToggleVoiceMute:toggleVoiceMute();break;
     case VrBrowserCommand::Kind::Reload:
       if(auto* runtime=navigator_.current())applyVrBrowserCommand({VrBrowserCommand::Kind::Open,runtime->world().address});break;
     case VrBrowserCommand::Kind::Resume:

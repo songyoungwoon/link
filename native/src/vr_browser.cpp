@@ -56,6 +56,16 @@ std::optional<VrBrowserPointer> vrBrowserRayHit(const VrRay& ray,const VrPose& p
     return VrBrowserPointer{u,v,distance};
   }catch(...){return std::nullopt;}
 }
+bool VrBrowser::setBookmarkFile(const std::filesystem::path& file){
+  const bool okay=bookmarks_.load(file);bookmarkPage_=0;if(!okay)error_=bookmarks_.error();changed();return okay;
+}
+bool VrBrowser::toggleBookmark(const std::string& address){
+  if(!bookmarks_.toggle(address)){setError(bookmarks_.error());return false;}
+  bookmarkPage_=std::min(bookmarkPage_,bookmarks().empty()?std::size_t{0}:(bookmarks().size()-1)/4);error_.clear();changed();return true;
+}
+void VrBrowser::setVoiceState(bool available,bool enabled,bool muted,const std::string& summary){
+  const auto clean=message(summary);if(voiceAvailable_!=available||voiceEnabled_!=enabled||voiceMuted_!=muted||voiceSummary_!=clean){voiceAvailable_=available;voiceEnabled_=enabled;voiceMuted_=muted;voiceSummary_=clean;changed();}
+}
 void VrBrowser::showHome(const std::string& error){
   home_=true;keyboardOpen_=editing_=busy_=shift_=false;address_.clear();status_.clear();hovered_.clear();error_=message(error);changed();
 }
@@ -90,14 +100,25 @@ std::vector<VrBrowserWidget> VrBrowser::widgets() const{
   const auto add=[&](const std::string& id,const std::string& label,VrBrowserRect rect,VrBrowserWidgetKind kind=VrBrowserWidgetKind::Button,bool enabled=true,bool accent=false){result.push_back({id,label,rect,kind,enabled,accent});};
   if(!home_){add("home","Home",{.055,.13,.13,.055});add("reload","Reload",{.20,.13,.13,.055},VrBrowserWidgetKind::Button,!busy_);add("resume","Resume world",{.345,.13,.22,.055},VrBrowserWidgetKind::Button,!busy_,true);}
   if(busy_)add("cancel","Cancel loading",{.64,.13,.16,.055});
+  if(!home_&&!busy_)add("voice_mute",voiceMuted_?"Unmute mic":"Mute mic",{.585,.13,.215,.055},VrBrowserWidgetKind::Button,voiceEnabled_);
   add("stop_vr","Exit VR",{.82,.13,.125,.055});
   add("address",address_.empty()?"link://world":address_,{.055,.215,.715,.08},VrBrowserWidgetKind::Address);
   add("open","Open",{.79,.215,.155,.08},VrBrowserWidgetKind::Button,!busy_,true);
   add("enter_link","Enter LINK",{.34,.335,.32,.075},VrBrowserWidgetKind::Button,!busy_,true);
+  add("bookmark_toggle",isBookmarked(address_)?"Remove saved":"Save world",{.055,.335,.23,.075},VrBrowserWidgetKind::Button,!busy_&&bookmarkAddress(address_).has_value());
+  if(!home_)add("voice_toggle",voiceEnabled_?"Leave voice":"Join voice",{.69,.335,.255,.075},VrBrowserWidgetKind::Button,!busy_&&voiceAvailable_,voiceEnabled_);
   add("gallery","흑룡이 전시회",{.055,.45,.2075,.11},VrBrowserWidgetKind::Button,!busy_);
   add("room_a","Room A",{.2825,.45,.2075,.11},VrBrowserWidgetKind::Button,!busy_);
   add("room_b","Room B",{.51,.45,.2075,.11},VrBrowserWidgetKind::Button,!busy_);
   add("motor_lab","Motor Lab",{.7375,.45,.2075,.11},VrBrowserWidgetKind::Button,!busy_);
+  if(!keyboardOpen_&&!bookmarks().empty()){
+    const auto begin=bookmarkPage_*4,end=std::min(begin+4,bookmarks().size());
+    for(std::size_t index=begin;index<end;++index){const double y=.612+(index-begin)*.065;
+      add("bookmark_open:"+std::to_string(index),bookmarks()[index],{.055,y,.80,.055},VrBrowserWidgetKind::Button,!busy_);
+      add("bookmark_remove:"+std::to_string(index),"X",{.88,y,.065,.055},VrBrowserWidgetKind::Button,!busy_);
+    }
+    if(bookmarks().size()>4){add("bookmarks_previous","Previous",{.055,.89,.20,.05},VrBrowserWidgetKind::Button,!busy_&&bookmarkPage_>0);add("bookmarks_next","Next",{.745,.89,.20,.05},VrBrowserWidgetKind::Button,!busy_&&end<bookmarks().size());}
+  }
   if(keyboardOpen_){
     constexpr double start=.055,span=.89,gap=.005,width=(span-9*gap)/10,height=.047;
     const std::array<std::string,4> rows{"1234567890","qwertyuiop","asdfghjkl","zxcvbnm./:"};
@@ -125,6 +146,15 @@ std::optional<VrBrowserCommand> VrBrowser::activate(const std::string& id){
   const auto items=widgets();const auto found=std::find_if(items.begin(),items.end(),[&](const auto& item){return item.id==id&&item.enabled;});
   if(found==items.end())return std::nullopt;
   if(id=="address"){setEditing(true);return std::nullopt;}
+  if(id=="bookmark_toggle"){toggleBookmark(address_);return std::nullopt;}
+  if(id=="voice_toggle")return VrBrowserCommand{VrBrowserCommand::Kind::ToggleVoice,{}};
+  if(id=="voice_mute")return VrBrowserCommand{VrBrowserCommand::Kind::ToggleVoiceMute,{}};
+  if(id=="bookmarks_previous"){--bookmarkPage_;changed();return std::nullopt;}
+  if(id=="bookmarks_next"){++bookmarkPage_;changed();return std::nullopt;}
+  for(std::size_t index=0;index<bookmarks().size();++index){
+    if(id=="bookmark_open:"+std::to_string(index)){setEditing(false);setAddress(bookmarks()[index]);return VrBrowserCommand{VrBrowserCommand::Kind::Open,address_};}
+    if(id=="bookmark_remove:"+std::to_string(index)){const auto saved=bookmarks()[index];toggleBookmark(saved);return std::nullopt;}
+  }
   if(id=="open"||id=="key:enter")return submit();
   if(id=="home")return VrBrowserCommand{VrBrowserCommand::Kind::Home,{}};
   if(id=="reload")return VrBrowserCommand{VrBrowserCommand::Kind::Reload,address_};

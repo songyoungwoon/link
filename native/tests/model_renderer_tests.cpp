@@ -162,6 +162,25 @@ std::shared_ptr<World> fixture(){
   ModelMesh mesh;mesh.primitives={triangle,floor};asset->meshes.push_back(mesh);ModelNode node;node.mesh=0;asset->nodes.push_back(node);asset->sceneRoots={0};asset->sceneActive={true};asset->vertices=asset->drawVertices=7;asset->triangles=asset->drawTriangles=3;asset->minimum={-2,-.1,-2};asset->maximum={2,1,2};world->models["memory.glb"]=asset;
   NodeDefinition object;object.id="root";object.kind=Kind::Object;NodeDefinition component;component.id="group";component.kind=Kind::Component;component.parent=0;NodeDefinition model;model.id="model";model.kind=Kind::Element;model.parent=1;model.geometry.type=Geometry::Type::Model;model.geometry.model="memory.glb";world->nodes={object,component,model};return world;
 }
+void testModelCulling(){
+  HiddenGl context;Gl gl;auto world=fixture();Runtime runtime(world);runtime.start();NativeModels models;models.load(*world);
+  auto projection=eyeProjection(0);glMatrixMode(GL_PROJECTION);glLoadMatrixd(projection.data());
+  auto model=identity();model[14]=-5;glMatrixMode(GL_MODELVIEW);glLoadMatrixd(model.data());
+  const Snapshot visibleState(gl);const auto initial=models.stats();
+  models.draw(runtime.find("model"),*world,runtime.material(2),model,identity());
+  require(models.stats().colorDrawCalls>initial.colorDrawCalls&&models.stats().frustumCulledModels==0,"Visible static model must submit actual color draws");visibleState.matches(gl,"Visible model culling decision");
+  model[12]=100;glLoadMatrixd(model.data());const Snapshot outsideState(gl);const auto before=models.stats();
+  models.draw(runtime.find("model"),*world,runtime.material(2),model,identity());
+  require(models.stats().colorDrawCalls==before.colorDrawCalls&&models.stats().frustumCulledModels==before.frustumCulledModels+1,"Offscreen static model must skip GPU color submissions");outsideState.matches(gl,"Culled model state");
+  runtime.find("model").transform.position={100,0,-5};models.prepareScene(runtime);
+  require(models.stats().shadowPasses==1,"Camera culling must not skip the independent shadow preparation pass");outsideState.matches(gl,"Offscreen model shadow preparation");
+  models.clear();require(models.stats().colorDrawCalls==0&&models.stats().frustumCulledModels==0,"Culling diagnostics must reset with world cleanup");
+  auto animated=std::make_shared<ModelAsset>(*world->models.at("memory.glb"));ModelAnimation animation;animation.name="optional";animated->animations.push_back(animation);world->models["memory.glb"]=animated;models.load(*world);
+  const auto animatedBefore=models.stats();models.draw(runtime.find("model"),*world,runtime.material(2),model,identity());
+  require(models.stats().colorDrawCalls>animatedBefore.colorDrawCalls&&models.stats().frustumCulledModels==0,"Animated assets must fail open even without an active clip");outsideState.matches(gl,"Animated model culling bypass");models.clear();
+  animated->animations.clear();animated->skins.emplace_back();models.load(*world);models.draw(runtime.find("model"),*world,runtime.material(2),model,identity());
+  require(models.stats().colorDrawCalls>0&&models.stats().frustumCulledModels==0,"Skinned assets must fail open even in bind pose");outsideState.matches(gl,"Skinned model culling bypass");models.clear();
+}
 void testGraphicsState(){
   HiddenGl context;Gl gl;ExternalTargets external(gl);const Snapshot before(gl);auto world=fixture();Runtime runtime(world);runtime.start();NativeModels models;
   models.load(*world);before.matches(gl,"Model load");const auto loaded=models.stats();require(models.count()==1&&models.triangles()==3&&loaded.bytes>0&&loaded.shadowMaps==1&&!loaded.hdrEnvironment,"Model load allocates its mesh and one shadow map");
@@ -178,4 +197,4 @@ void testGraphicsState(){
   std::cout<<"GPU: "<<reinterpret_cast<const char*>(glGetString(GL_RENDERER))<<" / "<<reinterpret_cast<const char*>(glGetString(GL_VERSION))<<'\n';
 }
 }
-int main(){try{testGraphicsState();std::cout<<"Native model/connection framebuffer, GL state, shadow cache and cleanup PASS\n";return 0;}catch(const std::exception& error){std::cerr<<"Model renderer GPU regression failed: "<<error.what()<<'\n';return 1;}}
+int main(){try{testGraphicsState();testModelCulling();std::cout<<"Native model/connection framebuffer, GL state, shadow cache and cleanup PASS\n";return 0;}catch(const std::exception& error){std::cerr<<"Model renderer GPU regression failed: "<<error.what()<<'\n';return 1;}}

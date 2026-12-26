@@ -76,6 +76,31 @@ int main(){
       head.position[1]-=.4;check(close(vrStageToWorld(elevatedRig,head).position[1],5.6),"Camera-only worlds still retain subsequent physical vertical motion");
     }
     {
+      auto world=walkingWorld();world.eye={4,1.65,9};world.target={4,1.65,-9};
+      const VrPose head{{.5,.42,-.7},vrQuaternionFromYaw(.54)};
+      auto rig=vrResetRig(world,head);const auto before=rig;const auto oldHead=vrStageToWorld(rig,head);
+      const VrPose hand{{.8,.05,-1.2},vrQuaternionFromYaw(.2)};
+      const auto oldHand=vrStageToWorld(rig,hand);
+      check(vrCalibrateEyeHeight(rig,head,world.eye[1]),"Explicit calibration corrects a low STAGE floor reference");
+      const auto calibrated=vrStageToWorld(rig,head);
+      check(close(calibrated.position,{4,1.65,9})&&close(rig.yaw,before.yaw),"Calibration changes height without moving horizontally or turning");
+      const auto newHand=vrStageToWorld(rig,hand);
+      check(close(newHand.position[1]-oldHand.position[1],calibrated.position[1]-oldHead.position[1]),"Controller and headset receive the same rigid height correction");
+      check(close(newHand.position[0],oldHand.position[0])&&close(newHand.position[2],oldHand.position[2]),"Height correction cannot distort controller reach");
+      const auto left=vrStageToWorld(rig,vrCompose(head,{{-.032,0,0},{}})),right=vrStageToWorld(rig,vrCompose(head,{{.032,0,0},{}}));
+      check(close(distance(left.position,right.position),.064),"Eye-level calibration preserves physical IPD");
+      auto crouched=head;crouched.position[1]-=.35;
+      check(close(vrStageToWorld(rig,crouched).position[1],1.30),"Physical crouching stays one-to-one after calibration");
+      rig.position[0]+=7;rig.position[2]-=11;const auto moved=vrStageToWorld(rig,crouched).position;
+      check(vrCalibrateEyeHeight(rig,crouched,1.65),"Explicit recenter can recalibrate at the current location");
+      const auto recentered=vrStageToWorld(rig,crouched).position;
+      check(close(recentered,{moved[0],1.65,moved[2]}),"Recalibration cannot teleport the avatar to the spawn point");
+      const auto unchanged=rig;
+      check(!vrCalibrateEyeHeight(rig,crouched,1.65)&&rig.position==unchanged.position,"Repeated equal calibration is stable");
+      check(!vrCalibrateEyeHeight(rig,crouched,std::numeric_limits<double>::quiet_NaN())&&rig.position==unchanged.position,"Invalid target height cannot alter the rig");
+      check(!vrCalibrateEyeHeight(rig,{{0,0,0},{0,0,0,0}},1.65)&&rig.position==unchanged.position,"Untracked-invalid pose cannot calibrate");
+    }
+    {
       auto world=walkingWorld();auto head=standing();auto input=activeInput();input.move={0,1};
       VrRig forward;check(vrAdvanceRig(forward,world,head,input,.05),"Active thumbstick movement advances the rig");
       check(close(forward.position,{0,0,-.17})&&close(vrStageToWorld(forward,head).position[1],1.82),"Artificial movement stays horizontal and preserves physical height");

@@ -117,8 +117,8 @@ GLB 내부 노드의 메시 재사용도 실제 표시량으로 합산하며 모
 
 ## 예제와 지원 범위
 
-모델·애니메이션 예제는 별도 `link-game`의 `moon-garden`입니다. 원본 GLB 생성기, 정원, Idle·Walk·Attack 탐험가를 함께 제공합니다. `LINK_GAME_GARDEN.cmd` 또는 `link://서버주소:8002/moon-garden`으로 접속합니다.
+모델·애니메이션 예제는 별도 `link-game`의 `moon-garden`입니다. 원본 GLB 생성기, 정원, Idle·Walk·Attack 탐험가를 함께 제공합니다. LINK Game 서버를 실행한 뒤 브라우저에서 `link://서버주소:8002/moon-garden`으로 접속하거나 `/link-game`의 Moon Garden 포탈로 이동합니다.
 
-석조 재질·태양광 그림자·HDR 환경광 예제는 같은 별도 프로젝트의 `stone-sanctum`입니다. 서버를 실행한 뒤 `LINK_GAME_SANCTUM.cmd` 또는 `link://서버주소:8002/stone-sanctum`으로 접속합니다. 이 세계는 `models-v1`과 `lighting-v1`을 함께 사용합니다.
+석조 재질·태양광 그림자·HDR 환경광 예제는 같은 별도 프로젝트의 `stone-sanctum`입니다. 같은 서버에서 브라우저에 `link://서버주소:8002/stone-sanctum`을 입력하거나 `/link-game`의 Stone Sanctum 포탈로 이동합니다. 이 세계는 `models-v1`과 `lighting-v1`을 함께 사용합니다.
 
 방향광 그림자와 HDR 기반 조명을 제공하며 실시간 전역 조명, 실시간 화면 공간 반사, LOD/스트리밍, VRM, 지형·일반 메시 충돌, 멀티플레이어 아바타 동기화, Quest 단독 APK는 후속 범위입니다. 이 기능은 LINK 네이티브 모델 셰이더 경로에서 구현합니다. PC OpenXR 경로가 준비되어 있지만 데모의 실제 헤드셋 체감 성능은 별도 확인해야 합니다.

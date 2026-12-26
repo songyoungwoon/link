@@ -51,3 +51,11 @@ Desktop keys `1`–`4` select a spell, `0` selects melee, and `F` emits `primary
 All routes require viewport/application focus and a prepared world; controller input also requires XR focus and head tracking. The browser Home/search panel, connection transition, and photo viewer consume their own input. The game Script can further block casting while its inventory is open or the character is down. `ctx.getViewer().weaponForward` is the normalized controller aim direction in VR, and the camera forward direction on desktop. It contains no network credential or device handle.
 
 For the cooperative RPG, Script sends `ctx.sendAction("cast",{spell:"fireball",direction:ctx.getViewer().weaponForward})`. Sending intent does not grant MP, damage, a hit, or a reward. Those decisions belong to the server.
+
+## Pointer UI and combat input
+
+A Script binding can opt into pointer UI with `config:{inputRole:"ui"}`. The browser classifies an interactive hit using the nearest active Script binding, and requires its visible, raycast-enabled ancestor chain. The metadata stays inside the existing config map so older loaders can still read the document. Non-interactive labels and background planes should keep `raycast:false`.
+
+On Windows, **Esc** releases mouse look. Clicking a UI button with the free cursor activates it without capturing the mouse or sending `primary`; multiple selections remain in cursor mode. A click on the game background resumes mouse look and is consumed. A subsequent new left click uses the center aim. Dragging or releasing away from the pressed UI element cancels the selection and does not cast. Browser focus, menus and navigation release any pending UI press.
+
+In PC OpenXR and Quest, pointing at an interactive UI element shows the ordinary controller pointer instead of the combat aim preview. The UI interaction consumes that trigger press. An always-visible skill palette does not block unrelated combat input; a modal inventory can suppress it through the existing `menu` state. Closing a menu does not turn an already-held button into a new attack.

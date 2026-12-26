@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "quest_renderer.hpp"
 #include "link/model.hpp"
+#include "link/frustum.hpp"
 #include "link/particles.hpp"
 #include <algorithm>
 #include <cmath>
@@ -134,11 +135,12 @@ std::string raycast(const Runtime& runtime,const VrRay& ray,double* hitDistance)
 
 struct Renderer::Impl {
   GLuint program=0;GLint model=-1,viewProjection=-1,color=-1,textured=-1,unlit=-1,emission=-1,sun=-1,eyeUniform=-1,fog=-1,fogColor=-1,fogRange=-1;
-  Matrix camera;VrPose eye;std::map<std::string,std::unique_ptr<Mesh>> meshes;std::map<std::string,GLuint> textures;std::unique_ptr<Mesh> particleMesh;
-  ~Impl(){meshes.clear();particleMesh.reset();if(program)glDeleteProgram(program);}
+  std::size_t colorDrawCalls=0,frustumCulledModels=0;
+  Matrix camera;VrPose eye;double pixelScale=1;std::map<std::string,std::unique_ptr<Mesh>> meshes;std::map<std::string,GLuint> textures;std::unique_ptr<Mesh> particleMesh,aimMesh;std::vector<Vertex> aimVertices;
+  ~Impl(){meshes.clear();particleMesh.reset();aimMesh.reset();if(program)glDeleteProgram(program);}
   Mesh& geometry(const Geometry& g){const auto key="primitive:"+geometryKey(g);auto found=meshes.find(key);if(found!=meshes.end())return *found->second;auto mesh=std::make_unique<Mesh>();mesh->upload(primitive(g));auto* out=mesh.get();meshes.emplace(key,std::move(mesh));return *out;}
-  void draw(Mesh& mesh,const Matrix& matrix,std::array<float,4> rgbaValue,bool isUnlit=false,double glow=0,GLuint texture=0){
-    Matrix inv;if(!inverse(matrix,inv)||!mesh.count)return;std::array<float,16> values{};std::transform(matrix.m.begin(),matrix.m.end(),values.begin(),[](double n){return float(n);});glUseProgram(program);glUniformMatrix4fv(model,1,GL_FALSE,values.data());glUniform4fv(color,1,rgbaValue.data());glUniform1i(textured,texture?1:0);glUniform1i(unlit,isUnlit?1:0);glUniform1f(emission,float(glow));glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);glBindVertexArray(mesh.vao);glDrawArrays(GL_TRIANGLES,0,mesh.count);glBindVertexArray(0);
+  bool draw(Mesh& mesh,const Matrix& matrix,std::array<float,4> rgbaValue,bool isUnlit=false,double glow=0,GLuint texture=0){
+    Matrix inv;if(!inverse(matrix,inv)||!mesh.count)return false;std::array<float,16> values{};std::transform(matrix.m.begin(),matrix.m.end(),values.begin(),[](double n){return float(n);});glUseProgram(program);glUniformMatrix4fv(model,1,GL_FALSE,values.data());glUniform4fv(color,1,rgbaValue.data());glUniform1i(textured,texture?1:0);glUniform1i(unlit,isUnlit?1:0);glUniform1f(emission,float(glow));glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);glBindVertexArray(mesh.vao);glDrawArrays(GL_TRIANGLES,0,mesh.count);glBindVertexArray(0);return true;
   }
   void particles(const Runtime& runtime,std::size_t nodeIndex,const Matrix& matrix,const Material& material){
     const auto* engine=runtime.particleEngine();if(!engine)return;const auto& live=engine->live(nodeIndex);if(live.empty())return;Matrix inv;if(!inverse(matrix,inv))return;const auto right=unit(inv.direction(vrRotate(eye.orientation,{1,0,0}))),up=unit(inv.direction(vrRotate(eye.orientation,{0,1,0})));const auto normal=unit(cross(right,up));std::vector<Vertex> vertices;vertices.reserve(live.size()*18);constexpr int slices=6;
@@ -146,13 +148,16 @@ struct Renderer::Impl {
     if(!particleMesh)particleMesh=std::make_unique<Mesh>();particleMesh->upload(vertices,true);glDepthMask(GL_FALSE);draw(*particleMesh,matrix,{1,1,1,float(material.opacity)},true,material.emission);glDepthMask(GL_TRUE);
   }
   void modelGeometry(const RuntimeNode& node,const World& world,const Matrix& matrix,const Material& style){
-    const auto found=world.models.find(node.definition.geometry.model);if(found==world.models.end()||!found->second)return;const auto& asset=*found->second;const bool animated=!node.animation.clip.empty();ModelFrame frame;bool evaluated=false;
+    const auto found=world.models.find(node.definition.geometry.model);if(found==world.models.end()||!found->second)return;const auto& asset=*found->second;const bool animated=!node.animation.clip.empty();
+    // Animated/skinned GLB bind-pose bounds do not constrain the next pose.
+    if(asset.animations.empty()&&asset.skins.empty()&&!aabbIntersectsFrustum(asset.minimum,asset.maximum,product(camera,matrix).m)){++frustumCulledModels;return;}
+    ModelFrame frame;bool evaluated=false;
     for(std::size_t ni=0;ni<asset.nodes.size();++ni){const auto& assetNode=asset.nodes[ni];if(ni>=asset.sceneActive.size()||!asset.sceneActive[ni]||assetNode.mesh<0)continue;const auto& primitives=asset.meshes.at(static_cast<std::size_t>(assetNode.mesh)).primitives;
       for(std::size_t piIndex=0;piIndex<primitives.size();++piIndex){const auto& source=primitives[piIndex];const auto key="model:"+node.definition.id+":"+std::to_string(ni)+":"+std::to_string(piIndex);auto& mesh=meshes[key];if(!mesh)mesh=std::make_unique<Mesh>();
         if(!mesh->vao||mesh->clip!=node.animation.clip||mesh->loop!=node.animation.loop||(animated&&mesh->animationTime!=node.animation.time)){if(!evaluated){frame=evaluateModel(asset,node.animation.clip,node.animation.time,node.animation.loop);evaluated=true;}const auto deformed=deformModelPrimitive(asset,frame,ni,source);std::vector<Vertex> vertices;vertices.reserve(source.indices.size());for(const auto index:source.indices){const auto& v=deformed.at(index);vertices.push_back(vertex(v.position,v.normal,v.uv,v.color));}mesh->upload(vertices,animated);mesh->animationTime=node.animation.time;mesh->clip=node.animation.clip;mesh->loop=node.animation.loop;}
         auto tint=rgba(style.color,style.opacity);bool isUnlit=style.shading=="unlit";double glow=style.emission;
         if(source.material>=0){const auto& m=asset.materials.at(static_cast<std::size_t>(source.material));for(int c=0;c<4;++c)tint[c]*=float(m.baseColor[c]);isUnlit=isUnlit||m.unlit;glow+=std::max({m.emissive[0],m.emissive[1],m.emissive[2]});}
-        if(tint[3]<.001f)continue;if(tint[3]<.99f)glDepthMask(GL_FALSE);draw(*mesh,matrix,tint,isUnlit,glow);glDepthMask(GL_TRUE);
+        if(tint[3]<.001f)continue;if(tint[3]<.99f)glDepthMask(GL_FALSE);if(draw(*mesh,matrix,tint,isUnlit,glow))++colorDrawCalls;glDepthMask(GL_TRUE);
       }
     }
   }
@@ -164,9 +169,9 @@ void Renderer::initialize(){
   auto& p=*impl_;if(p.program)return;const auto vs=shader(GL_VERTEX_SHADER,vertexSource);GLuint fs=0;try{fs=shader(GL_FRAGMENT_SHADER,fragmentSource);p.program=glCreateProgram();glAttachShader(p.program,vs);glAttachShader(p.program,fs);glLinkProgram(p.program);GLint okay=0;glGetProgramiv(p.program,GL_LINK_STATUS,&okay);if(!okay){GLint size=0;glGetProgramiv(p.program,GL_INFO_LOG_LENGTH,&size);std::string message(std::max(1,size),'\0');glGetProgramInfoLog(p.program,static_cast<GLsizei>(message.size()),nullptr,message.data());throw std::runtime_error("Quest GLES program link: "+message);}}catch(...){glDeleteShader(vs);if(fs)glDeleteShader(fs);if(p.program)glDeleteProgram(p.program);p.program=0;throw;}glDeleteShader(vs);glDeleteShader(fs);
   p.model=glGetUniformLocation(p.program,"uModel");p.viewProjection=glGetUniformLocation(p.program,"uViewProjection");p.color=glGetUniformLocation(p.program,"uColor");p.textured=glGetUniformLocation(p.program,"uTextured");p.unlit=glGetUniformLocation(p.program,"uUnlit");p.emission=glGetUniformLocation(p.program,"uEmission");p.sun=glGetUniformLocation(p.program,"uSunDirection");p.eyeUniform=glGetUniformLocation(p.program,"uEye");p.fog=glGetUniformLocation(p.program,"uFog");p.fogColor=glGetUniformLocation(p.program,"uFogColor");p.fogRange=glGetUniformLocation(p.program,"uFogRange");glUseProgram(p.program);glUniform1i(glGetUniformLocation(p.program,"uTexture"),0);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDisable(GL_CULL_FACE);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glCheck("initialize");
 }
-void Renderer::clearWorld(){impl_->textures.clear();impl_->meshes.clear();impl_->particleMesh.reset();}
+void Renderer::clearWorld(){impl_->textures.clear();impl_->meshes.clear();impl_->particleMesh.reset();impl_->aimMesh.reset();impl_->aimVertices.clear();impl_->colorDrawCalls=impl_->frustumCulledModels=0;}
 void Renderer::begin(const VrPose& eye,const std::array<float,16>& projection,int width,int height,const std::string& background){
-  auto& p=*impl_;if(!p.program)throw std::runtime_error("Quest renderer must be initialized before drawing");p.eye=eye;Matrix projectionMatrix;std::transform(projection.begin(),projection.end(),projectionMatrix.m.begin(),[](float n){return double(n);});Matrix view;view.m=vrViewMatrix(eye).m;p.camera=product(projectionMatrix,view);std::array<float,16> values{};std::transform(p.camera.m.begin(),p.camera.m.end(),values.begin(),[](double n){return float(n);});const auto color=rgba(background);glViewport(0,0,width,height);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_TRUE);glDisable(GL_CULL_FACE);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glClearColor(color[0],color[1],color[2],1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glUseProgram(p.program);glUniformMatrix4fv(p.viewProjection,1,GL_FALSE,values.data());glUniform3f(p.sun,-.55f,.78f,.30f);glUniform3f(p.eyeUniform,float(eye.position[0]),float(eye.position[1]),float(eye.position[2]));glUniform1i(p.fog,0);
+  auto& p=*impl_;if(!p.program)throw std::runtime_error("Quest renderer must be initialized before drawing");p.eye=eye;p.pixelScale=std::max(1.,std::abs(double(projection[5]))*std::max(1,height)*.5);Matrix projectionMatrix;std::transform(projection.begin(),projection.end(),projectionMatrix.m.begin(),[](float n){return double(n);});Matrix view;view.m=vrViewMatrix(eye).m;p.camera=product(projectionMatrix,view);std::array<float,16> values{};std::transform(p.camera.m.begin(),p.camera.m.end(),values.begin(),[](double n){return float(n);});const auto color=rgba(background);glViewport(0,0,width,height);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_TRUE);glDisable(GL_CULL_FACE);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glClearColor(color[0],color[1],color[2],1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glUseProgram(p.program);glUniformMatrix4fv(p.viewProjection,1,GL_FALSE,values.data());glUniform3f(p.sun,-.55f,.78f,.30f);glUniform3f(p.eyeUniform,float(eye.position[0]),float(eye.position[1]),float(eye.position[2]));glUniform1i(p.fog,0);
 }
 void Renderer::world(Runtime& runtime){
   auto& p=*impl_;const auto matrices=sceneMatrices(runtime);const auto visible=visibility(runtime);const auto& world=runtime.world();
@@ -184,8 +189,56 @@ void Renderer::world(Runtime& runtime){
   }
   glUniform1i(p.fog,0);
 }
+ModelDrawStats Renderer::modelStats() const noexcept{return {impl_->colorDrawCalls,impl_->frustumCulledModels};}
 void Renderer::panel(GLuint texture,const VrPose& pose,double width,double height){if(!texture||width<=0||height<=0)return;Geometry g;g.type=Geometry::Type::Plane;g.size={width,height,0};glUseProgram(impl_->program);glUniform1i(impl_->fog,0);const bool depth=glIsEnabled(GL_DEPTH_TEST);glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);impl_->draw(impl_->geometry(g),poseMatrix(pose),{1,1,1,1},true,0,texture);glDepthMask(GL_TRUE);if(depth)glEnable(GL_DEPTH_TEST);}
 void Renderer::ray(const VrRay& ray,double length,bool active){if(!active||length<=0||!std::isfinite(length))return;const auto d=unit(ray.direction);auto right=cross(d,{0,1,0});if(dot(right,right)<1e-8)right={1,0,0};right=unit(right);const auto backward=cross(right,d);Matrix matrix;const auto center=add(ray.origin,mul(d,length/2));for(int i=0;i<3;++i){matrix.m[i]=right[i];matrix.m[4+i]=d[i]*length;matrix.m[8+i]=backward[i];matrix.m[12+i]=center[i];}Geometry g;g.type=Geometry::Type::Cylinder;g.height=1;g.radius=g.radiusTop=.004;glUseProgram(impl_->program);glUniform1i(impl_->fog,0);impl_->draw(impl_->geometry(g),matrix,{.42f,.95f,1.f,.85f},true,.5);}
+void Renderer::aim(const SpellAim& sight){
+  if(!impl_||!impl_->program||!sight.valid)return;
+  const auto finite=[](const Vec3& v){return std::all_of(v.begin(),v.end(),[](double n){return std::isfinite(n)&&std::abs(n)<1e6;});};
+  if(!finite(sight.pointerOrigin)||!finite(sight.point)||!finite(impl_->eye.position)||!std::isfinite(sight.range)||sight.range<=0||sight.range>1000)return;
+  const auto toward=sub(sight.point,impl_->eye.position);const auto distance=std::sqrt(dot(toward,toward));
+  if(!std::isfinite(distance)||distance<.06||dot(toward,vrRotate(impl_->eye.orientation,{0,0,-1}))<.055)return;
+  const auto beam=sub(sight.point,sight.pointerOrigin);const auto length=std::sqrt(dot(beam,beam));if(!std::isfinite(length)||length<1e-5||length>1000)return;
+  // Fixed bounded geometry: one thin ribbon, a ring, and a small central disc.
+  // A pixel-size floor keeps the same target readable on small mirrored windows.
+  const double radius=std::clamp(std::max(distance*.004,distance*2.5/impl_->pixelScale),.008,.15);
+  const auto right=vrRotate(impl_->eye.orientation,{1,0,0}),up=vrRotate(impl_->eye.orientation,{0,1,0});
+  const auto normal=unit(mul(toward,-1));const auto center=add(sight.point,mul(normal,std::min(.015,radius*.2)));
+  auto ribbonRight=cross(unit(beam),normal);if(dot(ribbonRight,ribbonRight)<1e-8)ribbonRight=right;ribbonRight=unit(ribbonRight);
+  auto& vertices=impl_->aimVertices;vertices.clear();vertices.reserve(222);
+  const auto color=rgba(sight.color);const std::array<double,4> beamStart{color[0],color[1],color[2],.16},beamEnd{color[0],color[1],color[2],.54},ringColor{color[0],color[1],color[2],.94},dotColor{1,1,1,.98};
+  const auto a=add(sight.pointerOrigin,mul(ribbonRight,.002)),b=sub(sight.pointerOrigin,mul(ribbonRight,.002));
+  const auto c=sub(center,mul(ribbonRight,.001)),d=add(center,mul(ribbonRight,.001));
+  vertices.push_back(vertex(a,normal,{0,0},beamStart));vertices.push_back(vertex(b,normal,{0,0},beamStart));vertices.push_back(vertex(c,normal,{0,0},beamEnd));
+  vertices.push_back(vertex(a,normal,{0,0},beamStart));vertices.push_back(vertex(c,normal,{0,0},beamEnd));vertices.push_back(vertex(d,normal,{0,0},beamEnd));
+  const auto onCircle=[&](double angle,double size){return add(center,add(mul(right,std::cos(angle)*size),mul(up,std::sin(angle)*size)));};
+  constexpr int segments=24;
+  for(int i=0;i<segments;++i){const double start=2*pi*i/segments,end=2*pi*(i+1)/segments;
+    const auto outerA=onCircle(start,radius),outerB=onCircle(end,radius),innerA=onCircle(start,radius*.78),innerB=onCircle(end,radius*.78);
+    for(const auto& point:{outerA,innerA,innerB,outerA,innerB,outerB})vertices.push_back(vertex(point,normal,{0,0},ringColor));
+    vertices.push_back(vertex(center,normal,{0,0},dotColor));vertices.push_back(vertex(onCircle(start,radius*.35),normal,{0,0},dotColor));vertices.push_back(vertex(onCircle(end,radius*.35),normal,{0,0},dotColor));
+  }
+  // Aim is an overlay within the world, not through walls. Restore every GL
+  // binding/state touched here so another pass can keep its own blend/depth setup.
+  struct Restore {
+    GLint program=0,vao=0,buffer=0,active=0,texture=0,depthFunc=0,sourceRgb=0,destRgb=0,sourceAlpha=0,destAlpha=0,fogValue=0;
+    GLboolean depth=GL_FALSE,blend=GL_FALSE,cull=GL_FALSE,write=GL_FALSE;GLuint aimProgram;GLint fog;
+    Restore(GLuint p,GLint f):aimProgram(p),fog(f){
+      glGetIntegerv(GL_CURRENT_PROGRAM,&program);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&buffer);glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
+      glActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_TEXTURE_BINDING_2D,&texture);glActiveTexture(static_cast<GLenum>(active));
+      depth=glIsEnabled(GL_DEPTH_TEST);blend=glIsEnabled(GL_BLEND);cull=glIsEnabled(GL_CULL_FACE);glGetBooleanv(GL_DEPTH_WRITEMASK,&write);glGetIntegerv(GL_DEPTH_FUNC,&depthFunc);
+      glGetIntegerv(GL_BLEND_SRC_RGB,&sourceRgb);glGetIntegerv(GL_BLEND_DST_RGB,&destRgb);glGetIntegerv(GL_BLEND_SRC_ALPHA,&sourceAlpha);glGetIntegerv(GL_BLEND_DST_ALPHA,&destAlpha);glGetUniformiv(aimProgram,fog,&fogValue);
+    }
+    ~Restore(){
+      glUseProgram(aimProgram);glUniform1i(fog,fogValue);glBindVertexArray(static_cast<GLuint>(vao));glBindBuffer(GL_ARRAY_BUFFER,static_cast<GLuint>(buffer));
+      glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,static_cast<GLuint>(texture));glActiveTexture(static_cast<GLenum>(active));
+      glDepthFunc(static_cast<GLenum>(depthFunc));glDepthMask(write);if(depth)glEnable(GL_DEPTH_TEST);else glDisable(GL_DEPTH_TEST);if(blend)glEnable(GL_BLEND);else glDisable(GL_BLEND);if(cull)glEnable(GL_CULL_FACE);else glDisable(GL_CULL_FACE);
+      glBlendFuncSeparate(static_cast<GLenum>(sourceRgb),static_cast<GLenum>(destRgb),static_cast<GLenum>(sourceAlpha),static_cast<GLenum>(destAlpha));glUseProgram(static_cast<GLuint>(program));
+    }
+  } restore(impl_->program,impl_->fog);
+  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_FALSE);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDisable(GL_CULL_FACE);glUseProgram(impl_->program);glUniform1i(impl_->fog,0);
+  if(!impl_->aimMesh)impl_->aimMesh=std::make_unique<Mesh>();impl_->aimMesh->upload(vertices,true);impl_->draw(*impl_->aimMesh,Matrix{},{1,1,1,1},true,.25);
+}
 GLuint Renderer::uploadRgba(int width,int height,const void* pixels){if(width<=0||height<=0||width>4096||height>4096||!pixels)throw std::runtime_error("Quest texture requires bounded non-empty RGBA pixels");GLuint value=0;glGenTextures(1,&value);glBindTexture(GL_TEXTURE_2D,value);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);const auto error=glGetError();if(error!=GL_NO_ERROR){glDeleteTextures(1,&value);throw std::runtime_error("Quest GLES texture upload failed "+std::to_string(error));}return value;}
 void Renderer::releaseTexture(GLuint texture){if(!texture)return;for(auto at=impl_->textures.begin();at!=impl_->textures.end();)if(at->second==texture)at=impl_->textures.erase(at);else ++at;glDeleteTextures(1,&texture);}
 void Renderer::setNodeTexture(const std::string& id,GLuint texture){if(texture)impl_->textures[id]=texture;else impl_->textures.erase(id);}

@@ -5,6 +5,7 @@ struct MagicSmokeEvidence {
   std::vector<std::uint32_t> bodyIds,trailIds,burstIds;
   double preCastMana=0,observedSpend=0,lastMana=0,lastHp=0,menuCast=0,menuMana=0,queuedCasts=0;
   bool fixedParticleIds=true,menuSuppressed=false,menuManaPreserved=false,homeReleased=false;
+  bool freeCursorPalette=false,uiNoCast=false,resumeClickConsumed=false;
 };
 MagicSmokeEvidence magicEvidence;
 
@@ -64,6 +65,26 @@ void Desktop::magicSmoke(){
     magicInitialMana_=mana;magicInitialHp_=hp;
     if(hp<=0||hp>=self.at("maxHp").number()){fail("Isolated GPU fixture must join with partially depleted HP");return;}
     SetFocus(viewport_);const auto position=valueVec3(self.at("position"));camera_.jump(position,add(position,Vec3{0,.14,-1}));
+    updateViewer(*runtime,camera_);runtime->update(.02);
+    const double beforeUiCast=runtime->find("magic_control").state.at("cast").number();
+    const auto sendClick=[&](int x,int y){SendMessageW(viewport_,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));SendMessageW(viewport_,WM_LBUTTONUP,0,MAKELPARAM(x,y));};
+    sendClick(viewWidth_/2,viewHeight_/2);
+    if(!mouseLookLocked_){fail("Palette regression could not enter mouse look");return;}
+    press(VK_ESCAPE);
+    const auto choose=[&](const std::string& spell){
+      const auto& nodes=runtime->nodes();const auto found=std::find_if(nodes.begin(),nodes.end(),[&](const auto& node){return node.definition.id=="select_"+spell+"_rune";});
+      if(found==nodes.end())return false;const auto matrices=sceneMatrices(*runtime);const auto point=matrices.world[static_cast<std::size_t>(found-nodes.begin())].point({0,0,0});
+      const auto offset=sub(point,camera_.eye());const double depth=dot(offset,camera_.forward()),tangent=std::tan(45*pi/360),aspect=double(viewWidth_)/viewHeight_;if(depth<=0)return false;
+      const int x=static_cast<int>((1+dot(offset,camera_.right())/(depth*tangent*aspect))*viewWidth_/2),y=static_cast<int>((1-dot(offset,camera_.up())/(depth*tangent))*viewHeight_/2);
+      if(uiTargetAt(x,y).empty())return false;sendClick(x,y);
+      return !mouseLookLocked_&&runtime->find("magic_control").state.at("selected").string()==spell;
+    };
+    evidence.freeCursorPalette=choose("frost")&&choose("heal");
+    evidence.uiNoCast=runtime->find("magic_control").state.at("cast").number()==beforeUiCast;
+    if(!evidence.freeCursorPalette||!evidence.uiNoCast){fail("Esc/free-cursor palette selection locked the pointer or leaked into casting");return;}
+    const auto beforeResumeClicks=clicks_;sendClick(2,2);
+    evidence.resumeClickConsumed=mouseLookLocked_&&clicks_==beforeResumeClicks&&runtime->find("magic_control").state.at("cast").number()==beforeUiCast;
+    if(!evidence.resumeClickConsumed){fail("Returning to combat leaked the resume click into casting");return;}
     if(!take(L".overview.bmp")){fail("Overview GPU capture failed");return;}
     press('1');advance(1);return;
   }
@@ -73,7 +94,7 @@ void Desktop::magicSmoke(){
   if(!evidence.fixedParticleIds||runtime->activeBindings()!=expectedBindings){fail("Magic Scripts failed or particle slots changed while casting");return;}
   if(magicStage_==1&&elapsed>.12){
     if(runtime->find("magic_control").state.at("selected").string()!="fireball"){fail("Native key 1 did not select fireball");return;}
-    evidence.preCastMana=mana;press('F');advance(2);return;
+    evidence.preCastMana=mana;SendMessageW(viewport_,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(viewWidth_/2,viewHeight_/2));SendMessageW(viewport_,WM_LBUTTONUP,0,MAKELPARAM(viewWidth_/2,viewHeight_/2));advance(2);return;
   }
   if(magicStage_==2&&elapsed>.18&&hasSpell("projectiles","fireball")&&runtime->find("magic_projectile_fx").transform.visible&&liveParticles("magic_bodies")&&liveParticles("magic_trails")){
     if(!paid()||!take(L".fireball.bmp")){fail("Fireball did not spend authoritative mana or render body/trail GPU capture");return;}
@@ -128,6 +149,7 @@ void Desktop::finishMagicSmoke(bool okay,const std::string& failure){
     {"bindings",static_cast<double>(e.bindings)},{"particleCount",static_cast<double>(e.particles)},
     {"fixedParticleIds",e.fixedParticleIds},{"worldTextures",static_cast<double>(e.worldTextures)},{"worldModels",static_cast<double>(e.worldModels)},
     {"nativeKeyboardFireball",magicFireball_},{"nativeKeyboardFrost",magicFrost_},{"nativeKeyboardLightning",magicLightning_},{"nativeKeyboardHeal",magicHeal_},
+    {"freeCursorPalette",e.freeCursorPalette},{"uiDoesNotCast",e.uiNoCast},{"resumeClickConsumed",e.resumeClickConsumed},
     {"queuedCasts",e.queuedCasts},{"initialMana",magicInitialMana_},{"finalMana",e.lastMana},{"manaSpent",e.observedSpend},
     {"initialHp",magicInitialHp_},{"finalHp",e.lastHp},{"statusSuppressesCasting",e.menuSuppressed},{"statusPreservesMana",e.menuManaPreserved},
     {"homeReleasesResources",e.homeReleased},{"liveModelsAfterHome",static_cast<double>(models_.count())},{"liveTexturesAfterHome",static_cast<double>(textures_.count())},

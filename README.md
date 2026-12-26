@@ -99,11 +99,15 @@ Worlds may also opt into [input-v1](docs/input-v1.md) for semantic menu input: *
 
 ## Windows PC VR (experimental)
 
-The OpenXR mode renders existing LINK worlds on a Windows PC for a headset connected through Quest Link or Air Link. Build separately with `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-vr.ps1 -Test`, then run [LINK_VR_START.cmd](LINK_VR_START.cmd) to open the browser Home screen in VR. Use controller rays and the virtual keyboard to enter addresses or select worlds. Click the right thumbstick to open the browser panel in a world; Home keeps VR connected. **F8** toggles VR, **F6** opens the panel, and **F9** recenters. With an up-to-date default build, **F8** also works directly on the ordinary Home screen. World Standards v0.1 and LINK TCP stay the same. See [VR setup, controls, and diagnostics](docs/vr.md). A user has confirmed existing worlds work on Quest 3 through Air Link. New game performance still requires headset testing; synthetic runtime tests remain separate.
+The OpenXR mode renders existing LINK worlds on a Windows PC for a headset connected through Quest Link or Air Link. The default Windows build includes OpenXR support. Run [LINK_START.cmd](LINK_START.cmd), then press **F8** to open the browser Home screen in VR. To start directly in VR, run `.\build\native\Release\LINK.exe --vr`. Use controller rays and the virtual keyboard to enter addresses or select worlds. Click the right thumbstick to open the browser panel in a world; Home keeps VR connected. **F8** toggles VR, **F6** opens the panel, and **F9** recenters. World Standards v0.1 and LINK TCP stay the same. See [VR setup, controls, and diagnostics](docs/vr.md). A user has confirmed existing worlds work on Quest 3 through Air Link. New game performance still requires headset testing; synthetic runtime tests remain separate.
 
 ## Standalone Meta Quest (Android alpha)
 
-A standalone arm64 Android build now reuses the LINK language runtime, browser Home, controller input and direct LINK TCP transport on the headset. Build with `LINK_QUEST_BUILD.cmd`, then connect a Quest with USB debugging enabled and run `LINK_QUEST_INSTALL.cmd`. The APK is written to `build/quest/LINK-Quest-debug.apk`. This first GLES renderer uses simple lighting; desktop rendering parity and physical headset validation remain separate milestones. See [Quest setup, installation and test checklist](docs/quest.md).
+A standalone arm64 Android build now reuses the LINK language runtime, browser Home, controller input and direct LINK TCP transport on the headset. Use the development [build script](scripts/build-quest.ps1) to create the APK, then connect a Quest with USB debugging enabled and use the [installation script](scripts/install-quest.ps1) with `-Launch` from PowerShell. The APK is written to `build/quest/LINK-Quest-debug.apk`. This first GLES renderer uses simple lighting; desktop rendering parity and physical headset validation remain separate milestones. See [Quest setup, installation and test checklist](docs/quest.md).
+
+Save LINK addresses with the address-bar star or **Ctrl+D** on Windows, or **Save world** in the VR browser panel. Saved worlds persist on each device. See [bookmarks](docs/bookmarks.md).
+
+The first opt-in voice chat connects Windows and Quest players in the same LINK Game world using native WebRTC and Opus. Choose **Join voice** in VR or the Windows browser menu; microphone access begins after consent. Start with two users on the same LAN. See [voice setup and validation](docs/voice.md).
 
 ## Open a world over LAN
 
@@ -129,17 +133,19 @@ This is plaintext LINK over TCP for a trusted network. A custom protocol does no
 
 ## Explore and interact
 
-The home screen puts **LINK**, an address field, **Enter LINK**, and shortcuts to **흑룡이 전시회**, **Room A**, and **Room B** at the center. Choose **Enter LINK** to travel through a native 3D data stream, pass into light, and arrive in NEXUS. The connection sequence takes about 6.9 seconds, holding in light if the destination needs more preparation. **Esc** cancels back to Home. See the [connection experience](docs/connection-experience.md), or enter another world address and press **Enter**. Inside a world, a compact address bar leaves room for exploration.
+The home screen centers **LINK** and an address field above a row of shortcuts: **흑룡이 전시회**, **Room A**, **Room B**, **Motor Lab**, and **Enter LINK**. Choose **Enter LINK** to travel through a native 3D data stream, pass into light, and arrive in NEXUS. The connection sequence takes about 6.9 seconds, holding in light if the destination needs more preparation. **Esc** cancels back to Home. See the [connection experience](docs/connection-experience.md), or enter another world address and press **Enter**. Inside a world, a compact address bar leaves room for exploration.
 
-**Ctrl+L** selects the address, **F5** reloads the world documents and resets runtime state, and **F12** toggles developer tools with the inspector and execution log. Developer tools start hidden. **Esc** cancels the connection sequence or loading, or closes a photograph.
+**Ctrl+L** releases mouse look and selects the address, **F5** reloads the world documents and resets runtime state, and **F12** toggles developer tools with the inspector and execution log. Developer tools start hidden. **Esc** releases mouse look, cancels the connection sequence or loading, or closes a photograph.
 
 | Context | Controls |
 | --- | --- |
-| Walking worlds | Click the viewport, then **WASD / arrow keys** to move and **mouse drag** to look around. |
+| Walking worlds | Click the viewport once, then **WASD / arrow keys** to move and **move the mouse** to look around. **Esc** releases the cursor. |
 | Observation worlds | **Left drag** to orbit, **right drag** to pan, **wheel** to zoom. |
-| Interactive objects | Click an element to send interaction to its nearest owning script binding. |
+| Interactive objects | While mouse look is engaged, aim at the viewport center and left-click to interact. In observation mode, click the element under the cursor. |
 | Photographs | **Double-click** to open a larger view; **← / →** changes photos and **Esc** closes it. |
 | Portals | Walk into the portal's trigger to prepare and open its destination LINK address. |
+
+The first click in a walking world engages mouse look without attacking or interacting. The cursor is hidden and stays inside the viewport until **Esc**, address or menu access, a status menu, focus loss, navigation, Home, or VR entry releases it. Click the viewport again to resume. Headset tracking and observation-world drag controls keep their existing behavior.
 
 ## What works today
 
@@ -175,6 +181,8 @@ LINK loads self-contained GLB models and plays skeletal animation clips from Scr
 The optional [lighting-v1 profile](docs/lighting-v1.md) adds model-only directional shadows, HDR environment lighting, up to four point lights, and ACES exposure. Existing worlds retain their earlier lighting. These features extend LINK's native renderer.
 
 The separate `link-game` project provides Moon Garden for character animation and **Stone Sanctum** for textured stone and lighting. Run its server, then `LINK_GAME_SANCTUM.cmd`, or open `link://SERVER:8002/stone-sanctum`. Advanced lighting is provided by the Windows PC/OpenXR renderer; the standalone Quest alpha uses the basic mobile lighting backend.
+
+Static GLB cells now use per-view frustum rejection, and PC/Quest can revalidate retained assets through the optional LINK resource cache. The new large exploration biomes remain whole-world loads. See the [large-world foundation and next streaming steps](docs/large-world-foundation.md).
 
 ## Where LINK is heading
 

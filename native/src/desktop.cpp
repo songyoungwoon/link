@@ -15,10 +15,13 @@
 #include <commctrl.h>
 #include <GL/gl.h>
 #include "link/desktop.hpp"
+#include "link/aim.hpp"
+#include "link/interaction.hpp"
 #include "link/connection.hpp"
 #include "link/connection_renderer.hpp"
 #include "link/xr.hpp"
 #include "link/shared.hpp"
+#include "link/voice.hpp"
 #include "link/remote.hpp"
 #include "link/text.hpp"
 #include <charconv>
@@ -259,13 +262,14 @@ void applyMaterial(const Material& m) {
   glMaterialfv(GL_FRONT_AND_BACK,GL_SPECULAR,spec);glMaterialf(GL_FRONT_AND_BACK,GL_SHININESS,float(4+(1-m.roughness)*100));
   glPolygonMode(GL_FRONT_AND_BACK,m.wireframe?GL_LINE:GL_FILL);
 }
-enum ControlId {Address=100,Open,Reload,Home,Stop,Cancel,Gallery,RoomA,RoomB,NodeList,Inspector,Logs,Status,PreviousPhoto,NextPhoto,ClosePhoto,PhotoTitle,Menu,DeveloperTools,DeveloperClose,ErrorDetails,FocusAddress,VrToggle,VrRecenter,VrSnap,VrSmooth,EnterLink,MotorLab,BrowserPanel};
+enum ControlId {Address=100,Open,Reload,Home,Stop,Cancel,Gallery,RoomA,RoomB,NodeList,Inspector,Logs,Status,PreviousPhoto,NextPhoto,ClosePhoto,PhotoTitle,Menu,DeveloperTools,DeveloperClose,ErrorDetails,FocusAddress,VrToggle,VrRecenter,VrSnap,VrSmooth,EnterLink,MotorLab,BrowserPanel,BookmarkToggle,BookmarkList,VoiceToggle,VoiceMute,BookmarkFirst=300,BookmarkSecond,BookmarkRemoveFirst=400};
 class Desktop {
 public:
   explicit Desktop(std::filesystem::path root):navigator_(std::move(root),[this](bool error,const std::string& message){log(error,message);}){}
-  ~Desktop(){stopShared();stopVr();navigator_.stop();destroyGl();if(font_)DeleteObject(font_);if(mono_)DeleteObject(mono_);if(addressFont_)DeleteObject(addressFont_);if(background_)DeleteObject(background_);if(paper_)DeleteObject(paper_);if(photoBrush_)DeleteObject(photoBrush_);}
+  ~Desktop(){endMouseLook();stopShared();stopVr();navigator_.stop();destroyGl();if(font_)DeleteObject(font_);if(mono_)DeleteObject(mono_);if(addressFont_)DeleteObject(addressFont_);if(background_)DeleteObject(background_);if(paper_)DeleteObject(paper_);if(photoBrush_)DeleteObject(photoBrush_);}
   int run(int show);
   std::string initialAddress;std::filesystem::path capturePath,smokePath,gallerySmokePath,shellSmokePath,afterlightSmokePath,particleSmokePath,modelSmokePath,lightingSmokePath,npcSmokePath,nexusSmokePath,vehicleSmokePath,magicSmokePath;
+  std::filesystem::path mouseLookSmokePath;
   bool initialVr=false,expectConnectionFailure=false,vrStartupPending_=false;VrLocomotionOptions vrOptions;
   std::string playerName="Explorer",profile="default";std::filesystem::path profileDirectory;
   std::filesystem::path vrCheckPath,vrSmokePath,vrInputLogPath,vrBrowserSmokePath;
@@ -284,6 +288,8 @@ private:
   std::size_t sharedGeneration_=0;std::string sharedKey_,sharedSavedToken_,sharedError_,sharedStatus_;
   std::optional<Vec3> sharedTeleport_;std::optional<double> sharedRespawn_;bool sharedFirst_=true,sharedObserver_=false;
   void startShared(Runtime&);void stopShared();void pollShared();
+  VoiceChat voice_;
+  void toggleVoice();void toggleVoiceMute();void pollVoice();void showBookmarks();
   void updateViewer(Runtime&,const Camera&,const std::optional<VrPose>& weapon={});
   void syncDynamicText(Runtime&);
   std::filesystem::path sessionFile() const;
@@ -307,6 +313,8 @@ private:
   std::size_t vrFrames_=0,vrHeadSamples_=0,vrLeftSamples_=0,vrRightSamples_=0,vrClicks_=0,vrMenuInteractions_=0;
   int vrOldSwapInterval_=1;bool vrSwapChanged_=false;
   void startVr();void stopVr();void frameVr(double desktopDelta);void drawVrRays();void reportVr(const std::filesystem::path&,bool,const std::string&,bool);
+  SpellAim spellAim_;
+  void drawSpellAim(const Camera&);
   void drawScene(const Camera&,const VrMatrix&,int,int);
   ConnectionSequence connection_;std::string connectionTarget_;
   Matrix connectionAnchor_;bool connectionAnchorReady_=false,connectionStarted_=false,connectionFinished_=false;
@@ -318,6 +326,13 @@ private:
   int shellStage_=0;std::size_t shellCreated_=0;bool shellHome_=false,shellFocus_=false,shellTools_=false,shellResize_=false,shellDpi_=false,shellReload_=false,shellCancel_=false,shellFailure_=false;std::string shellFailureMessage_;
   UINT dpi_=96;int width_=1280,height_=820,viewWidth_=0,viewHeight_=0;Camera camera_;bool minimized_=false,dragged_=false;int dragButton_=0;POINT lastMouse_{},downMouse_{};
   std::array<bool,256> walkKeys_{};
+  bool mouseLookLocked_=false,mouseLookRawRegistered_=false;unsigned mouseLookButtons_=0;std::string uiPointerDown_;
+  bool mouseLookEligible()const;bool mouseLookTestMode()const;bool beginMouseLook();void endMouseLook();
+  void mouseLookDelta(int,int);void mouseLookInput(HRAWINPUT);bool clipMouseLook();
+  std::string uiTargetAt(int,int)const;bool clickUi(int,int,const std::string& expected={});
+  int mouseLookStage_=0;
+  Clock::time_point mouseLookSmokeStarted_=Clock::now();
+  void mouseLookSmoke();void finishMouseLookSmoke(bool,const std::string& = {});
   bool vehicleDriving_=false,vehicleCockpit_=false,vehicleVrAnchored_=false,vehiclePedalsArmed_=false;
   std::size_t vehicleDrivingFrames_=0,vehiclePedalSuppressedFrames_=0,vehiclePedalArms_=0;double vehicleMaxSpeedKph_=0,vehicleSeatError_=0;
   VrPose vehicleStageHead_,vehicleSeatHead_;double vehicleSeatYaw_=0;
@@ -386,7 +401,7 @@ void Desktop::createControls() {
   address_=control(L"EDIT",L"",ES_AUTOHSCROLL|WS_TABSTOP,Address);
   SendMessageW(address_,EM_SETLIMITTEXT,4096,0);SendMessageW(address_,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
   SetWindowSubclass(address_,editProc,2,reinterpret_cast<DWORD_PTR>(this));
-  for(auto [id,title]:std::initializer_list<std::pair<int,const wchar_t*>>{{Open,L"열기"},{EnterLink,L"Enter LINK"},{Reload,L"새로 고침 · F5"},{Home,L"홈"},{Stop,L"실행 중지"},{Cancel,L"로딩 취소 · Esc"},{Gallery,L"흑룡이 전시회"},{RoomA,L"Room A"},{RoomB,L"Room B"},{MotorLab,L"Motor Lab"},{Menu,L"메뉴"},{DeveloperClose,L"개발자 도구 닫기"},{ErrorDetails,L"자세히"}})control(L"BUTTON",title,BS_OWNERDRAW|WS_TABSTOP,id);
+  for(auto [id,title]:std::initializer_list<std::pair<int,const wchar_t*>>{{Open,L"열기"},{EnterLink,L"Enter LINK"},{Reload,L"새로 고침 · F5"},{Home,L"홈"},{Stop,L"실행 중지"},{Cancel,L"로딩 취소 · Esc"},{Gallery,L"흑룡이 전시회"},{RoomA,L"Room A"},{RoomB,L"Room B"},{MotorLab,L"Motor Lab"},{Menu,L"메뉴"},{DeveloperClose,L"개발자 도구 닫기"},{ErrorDetails,L"자세히"},{BookmarkToggle,L"즐겨찾기 등록/해제"},{BookmarkList,L"즐겨찾기"},{BookmarkFirst,L""},{BookmarkSecond,L""}})control(L"BUTTON",title,BS_OWNERDRAW|WS_TABSTOP,id);
   status_=control(L"STATIC",L"",SS_LEFT|SS_ENDELLIPSIS,Status);
   nodes_=control(L"LISTBOX",L"",LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|WS_TABSTOP,NodeList);
   inspector_=control(L"EDIT",L"공간 또는 목록에서 노드를 선택하세요.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,Inspector);
@@ -423,6 +438,7 @@ void Desktop::layout(){
     InvalidateRect(window_,nullptr,FALSE);return;
   }
   ShowWindow(address_,SW_SHOW);ShowWindow(controls_[Open],SW_SHOW);ShowWindow(controls_[Menu],SW_SHOW);
+  ShowWindow(controls_[BookmarkToggle],SW_SHOW);ShowWindow(controls_[BookmarkList],SW_SHOW);
   const int side=toolsOpen_?std::min(px(336),std::max(px(280),width_/3)):0;
   contentWidth_=std::max(1,width_-side);
   viewRect_={0,px(64),contentWidth_,std::max(px(64),height_-px(30))};
@@ -436,7 +452,7 @@ void Desktop::layout(){
   if(active){
     MoveWindow(controls_[Home],px(12),px(12),px(40),px(40),TRUE);MoveWindow(controls_[Reload],px(57),px(12),px(40),px(40),TRUE);
     addressPill_={px(110),px(11),contentWidth_-px(66)-(loading?px(43):0),px(53)};
-    MoveWindow(address_,addressPill_.left+px(39),px(23),std::max<int>(px(60),addressPill_.right-addressPill_.left-px(87)),px(22),TRUE);
+    MoveWindow(address_,addressPill_.left+px(39),px(23),std::max<int>(px(60),addressPill_.right-addressPill_.left-px(121)),px(22),TRUE);
     MoveWindow(controls_[Open],addressPill_.right-px(36),px(16),px(30),px(32),TRUE);
     MoveWindow(controls_[Cancel],contentWidth_-px(104),px(14),px(36),px(36),TRUE);
     SendMessageW(address_,WM_SETFONT,reinterpret_cast<WPARAM>(font_),TRUE);
@@ -445,21 +461,26 @@ void Desktop::layout(){
     const int fieldWidth=std::max(px(280),std::min(px(620),contentWidth_-px(64)));
     const int x=(contentWidth_-fieldWidth)/2,y=homeAnchor_+px(28);
     addressPill_={x,y,x+fieldWidth,y+px(58)};
-    MoveWindow(address_,x+px(54),y+px(18),std::max(px(80),fieldWidth-px(153)-(loading?px(40):0)),px(26),TRUE);
+    MoveWindow(address_,x+px(54),y+px(18),std::max(px(80),fieldWidth-px(191)-(loading?px(40):0)),px(26),TRUE);
     MoveWindow(controls_[Open],x+fieldWidth-px(83),y+px(8),px(75),px(42),TRUE);
-    MoveWindow(controls_[Cancel],x+fieldWidth-px(123),y+px(11),px(36),px(36),TRUE);
-    const int entryWidth=std::min(px(218),std::max(px(150),contentWidth_-px(64)));
-    MoveWindow(controls_[EnterLink],(contentWidth_-entryWidth)/2,homeAnchor_+px(108),entryWidth,px(46),TRUE);
-    const int gap=px(18),tileWidth=std::min(px(116),std::max(px(80),(contentWidth_-px(48)-gap*3)/4)),rowWidth=tileWidth*4+gap*3;int tileX=(contentWidth_-rowWidth)/2;
-    for(auto id:{Gallery,RoomA,RoomB,MotorLab}){MoveWindow(controls_[id],tileX,homeAnchor_+px(160),tileWidth,px(109),TRUE);tileX+=tileWidth+gap;}
+    MoveWindow(controls_[Cancel],x+fieldWidth-px(161),y+px(11),px(36),px(36),TRUE);
+    const int gap=std::clamp((contentWidth_-px(400))/8,px(6),px(18));
+    const int tileWidth=std::min(px(116),std::max(1,(contentWidth_-px(24)-gap*4)/5)),rowWidth=tileWidth*5+gap*4;int tileX=(contentWidth_-rowWidth)/2;
+    for(auto id:{Gallery,RoomA,RoomB,MotorLab,EnterLink}){MoveWindow(controls_[id],tileX,homeAnchor_+px(108),tileWidth,px(109),TRUE);tileX+=tileWidth+gap;}
     SendMessageW(address_,WM_SETFONT,reinterpret_cast<WPARAM>(addressFont_),TRUE);
+  }
+  MoveWindow(controls_[BookmarkToggle],addressPill_.right-px(active?70:121),addressPill_.top+px(active?5:13),px(30),px(32),TRUE);
+  MoveWindow(controls_[BookmarkList],contentWidth_-px(95),px(13),px(38),px(38),TRUE);
+  const auto& saved=vrBrowser_.bookmarks();
+  for(int index=0;index<2;++index){const auto child=controls_[BookmarkFirst+index];const bool shown=!active&&static_cast<std::size_t>(index)<saved.size();ShowWindow(child,shown?SW_SHOW:SW_HIDE);
+    if(shown){SetWindowTextW(child,wide(saved[index]).c_str());const int span=std::max(px(280),std::min(px(620),contentWidth_-px(64))),half=(span-px(12))/2;MoveWindow(child,(contentWidth_-span)/2+index*(half+px(12)),homeAnchor_+px(226),half,px(38),TRUE);}
   }
   MoveWindow(controls_[Menu],contentWidth_-px(51),px(13),px(38),px(38),TRUE);
   const bool hasStatus=active||loading||shellError_;
   ShowWindow(status_,hasStatus?SW_SHOW:SW_HIDE);ShowWindow(controls_[ErrorDetails],shellError_?SW_SHOW:SW_HIDE);
   LONG_PTR statusStyle=GetWindowLongPtrW(status_,GWL_STYLE);statusStyle&=~SS_TYPEMASK;statusStyle|=active?SS_LEFT:SS_CENTER;SetWindowLongPtrW(status_,GWL_STYLE,statusStyle);
   if(active){MoveWindow(status_,px(18),height_-px(24),std::max(px(160),contentWidth_-(shellError_?px(112):xr_?px(36):px(330))),px(20),TRUE);MoveWindow(controls_[ErrorDetails],contentWidth_-px(87),height_-px(28),px(72),px(25),TRUE);}
-  else{MoveWindow(status_,px(28),homeAnchor_+px(278),std::max(px(100),contentWidth_-px(56)),px(22),TRUE);MoveWindow(controls_[ErrorDetails],(contentWidth_-px(76))/2,homeAnchor_+px(304),px(76),px(27),TRUE);}
+  else{MoveWindow(status_,px(28),homeAnchor_+px(226+(saved.empty()?0:46)),std::max(px(100),contentWidth_-px(56)),px(22),TRUE);MoveWindow(controls_[ErrorDetails],(contentWidth_-px(76))/2,homeAnchor_+px(252+(saved.empty()?0:46)),px(76),px(27),TRUE);}
   for(auto id:{NodeList,Inspector,Logs,DeveloperClose})ShowWindow(controls_[id],toolsOpen_?SW_SHOW:SW_HIDE);
   if(toolsOpen_){
     const int sx=contentWidth_+px(18),sw=side-px(36);MoveWindow(controls_[DeveloperClose],width_-px(49),px(13),px(34),px(34),TRUE);
@@ -487,6 +508,7 @@ void Desktop::drawIcon(HDC dc,int id,int cx,int cy,int size,COLORREF color){
   else if(id==RoomA){RoundRect(dc,x+v(5),y+v(2),x+v(16),y+v(18),v(2),v(2));line({point(5,2),point(12,5),point(12,18)});line({point(9,11),point(10,11)});}
   else if(id==MotorLab){line({point(2,14),point(3,8),point(6,7),point(8,3),point(14,3),point(17,8),point(19,9),point(19,14),point(2,14)});Ellipse(dc,x+v(4),y+v(12),x+v(8),y+v(17));Ellipse(dc,x+v(14),y+v(12),x+v(18),y+v(17));}
   else if(id==RoomB){line({point(6,3),point(14,4),point(18,11),point(13,17),point(5,17),point(2,10),point(6,3)});line({point(6,3),point(8,10),point(18,11)});line({point(8,10),point(5,17)});}
+  else if(id==EnterLink){Ellipse(dc,x+v(8),y+v(2),x+v(18),y+v(18));line({point(1,10),point(13,10)});line({point(9,6),point(13,10),point(9,14)});}
   else if(id==FocusAddress){RoundRect(dc,x+v(2),y+v(7),x+v(13),y+v(17),v(5),v(5));RoundRect(dc,x+v(8),y+v(2),x+v(19),y+v(12),v(5),v(5));}
   else{const bool previous=id==PreviousPhoto;line({point(previous?16:3,10),point(previous?4:17,10)});line({point(previous?9:12,5),point(previous?4:17,10),point(previous?9:12,15)});}
   SelectObject(dc,oldBrush);SelectObject(dc,oldPen);DeleteObject(pen);
@@ -495,22 +517,26 @@ void Desktop::drawButton(const DRAWITEMSTRUCT& item){
   const int id=static_cast<int>(item.CtlID),w=item.rcItem.right-item.rcItem.left,h=item.rcItem.bottom-item.rcItem.top;if(w<=0||h<=0)return;
   HDC dc=CreateCompatibleDC(item.hDC);HBITMAP bitmap=CreateCompatibleBitmap(item.hDC,w*2,h*2);auto oldBitmap=SelectObject(dc,bitmap);SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,w,h,nullptr);SetViewportExtEx(dc,w*2,h*2,nullptr);
   const bool disabled=(item.itemState&ODS_DISABLED)!=0,pressed=(item.itemState&ODS_SELECTED)!=0,hover=hovered_==id;
-  const bool tile=id==Gallery||id==RoomA||id==RoomB||id==MotorLab,photo=id==PreviousPhoto||id==NextPhoto||id==ClosePhoto,active=navigator_.current()!=nullptr||bool(xr_);
+  const bool tile=id==Gallery||id==RoomA||id==RoomB||id==MotorLab||id==EnterLink,photo=id==PreviousPhoto||id==NextPhoto||id==ClosePhoto,active=navigator_.current()!=nullptr||bool(xr_);
   COLORREF canvas=photo?RGB(14,17,18):((active&&id!=ErrorDetails)||id==DeveloperClose)?RGB(248,250,252):RGB(255,255,255);if(id==Open)canvas=RGB(255,255,255);
   HBRUSH base=CreateSolidBrush(canvas);RECT area{0,0,w,h};FillRect(dc,&area,base);DeleteObject(base);
   auto round=[&](RECT r,COLORREF fill,int radius){HBRUSH brush=CreateSolidBrush(fill);auto old=SelectObject(dc,brush);auto p=SelectObject(dc,GetStockObject(NULL_PEN));RoundRect(dc,r.left,r.top,r.right,r.bottom,radius,radius);SelectObject(dc,p);SelectObject(dc,old);DeleteObject(brush);};
   const COLORREF ink=disabled?RGB(190,199,209):RGB(83,99,117),accent=disabled?RGB(176,197,192):RGB(18,137,119);
   if(tile){
     if(hover||pressed)round({1,1,w-1,h-1},pressed?RGB(232,239,242):RGB(245,248,250),px(17));
-    RECT circle{(w-px(49))/2,px(11),(w+px(49))/2,px(60)};round(circle,id==Gallery?RGB(231,244,240):id==RoomA?RGB(237,242,248):RGB(241,239,247),px(49));
-    drawIcon(dc,id,w/2,px(36),px(24),id==Gallery?RGB(18,137,119):id==RoomA?RGB(93,119,148):RGB(126,112,149));
-    drawText(dc,windowText(item.hwndItem),{px(2),px(76),w-px(2),h-px(7)},RGB(79,95,113),12,false,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX);
-  }else if(id==EnterLink){
-    round({1,1,w-1,h-1},disabled?RGB(158,180,184):pressed?RGB(12,47,58):hover?RGB(22,87,98):RGB(17,62,76),px(30));
-    drawText(dc,L"Enter LINK  →",{px(12),0,w-px(12),h},RGB(233,255,251),13,true,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+    RECT circle{(w-px(49))/2,px(11),(w+px(49))/2,px(60)};round(circle,id==Gallery||id==EnterLink?RGB(231,244,240):id==RoomA?RGB(237,242,248):RGB(241,239,247),px(49));
+    drawIcon(dc,id,w/2,px(36),px(24),id==Gallery||id==EnterLink?RGB(18,137,119):id==RoomA?RGB(93,119,148):RGB(126,112,149));
+    drawText(dc,windowText(item.hwndItem),{px(2),px(76),w-px(2),h-px(7)},RGB(79,95,113),w<px(84)?11:12,false,DT_CENTER|DT_TOP|DT_SINGLELINE|DT_NOPREFIX);
   }else if(id==Open){
     round({1,1,w-1,h-1},active?(hover?RGB(214,238,231):RGB(232,245,240)):(pressed?RGB(14,111,96):hover?RGB(24,153,133):RGB(18,137,119)),px(active?17:26));
     if(active)drawIcon(dc,Open,w/2,h/2,px(18),accent);else drawText(dc,L"열기",{0,0,w,h},RGB(255,255,255),13,true,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+  }else if(id==BookmarkToggle||id==BookmarkList){
+    if(hover||pressed)round({1,1,w-1,h-1},RGB(233,245,240),px(30));
+    const bool selected=vrBrowser_.isBookmarked(utf8(windowText(address_)));
+    drawText(dc,id==BookmarkList?L"★":selected?L"★":L"☆",{0,0,w,h},selected||id==BookmarkList?accent:ink,21,false,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+  }else if(id==BookmarkFirst||id==BookmarkSecond){
+    round({1,1,w-1,h-1},hover?RGB(231,245,240):RGB(246,249,250),px(24));
+    drawText(dc,L"★  "+windowText(item.hwndItem),{px(12),0,w-px(12),h},accent,12,false,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX|DT_END_ELLIPSIS);
   }else if(photo||id==ErrorDetails){
     round({1,1,w-1,h-1},pressed?RGB(220,230,235):hover?RGB(235,243,245):RGB(249,251,252),px(28));
     drawText(dc,windowText(item.hwndItem),{0,0,w,h},id==ErrorDetails?accent:RGB(58,79,96),12,false,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
@@ -549,7 +575,7 @@ void Desktop::paint(){
   if(active){
     RECT bar{0,0,contentWidth_,px(64)};FillRect(dc,&bar,paper_);
     HPEN line=CreatePen(PS_SOLID,1,RGB(229,234,239));auto old=SelectObject(dc,line);MoveToEx(dc,0,px(63),nullptr);LineTo(dc,contentWidth_,px(63));SelectObject(dc,old);DeleteObject(line);
-    if(!xr_&&!shellError_&&contentWidth_>px(540))drawText(dc,photoOpen_?L"← → 사진 이동   ·   Esc 닫기":vehicleDriving_?L"WASD 주행  ·  Space 제동  ·  C 시점":walking()?L"WASD 이동  ·  드래그 둘러보기":L"드래그 회전  ·  우클릭 이동  ·  휠 확대",{contentWidth_-px(308),height_-px(23),contentWidth_-px(17),height_-px(3)},RGB(102,116,134),11,false,DT_RIGHT|DT_TOP|DT_SINGLELINE);
+    if(!xr_&&!shellError_&&contentWidth_>px(540))drawText(dc,photoOpen_?L"← → 사진 이동   ·   Esc 닫기":vehicleDriving_?L"WASD 주행  ·  Space 제동  ·  C 시점":walking()?(mouseLookLocked_?L"마우스 둘러보기  ·  Esc 커서 해제":L"화면 클릭: 둘러보기  ·  WASD 이동"):L"드래그 회전  ·  우클릭 이동  ·  휠 확대",{contentWidth_-px(308),height_-px(23),contentWidth_-px(17),height_-px(3)},RGB(102,116,134),11,false,DT_RIGHT|DT_TOP|DT_SINGLELINE);
   }else{
     drawText(dc,L"LINK Browser",{px(26),px(24),px(210),px(45)},RGB(107,119,134),12);
     drawText(dc,L"LINK",{0,homeAnchor_-px(121),contentWidth_,homeAnchor_-px(20)},RGB(30,41,55),83,true,DT_CENTER|DT_TOP|DT_SINGLELINE);
@@ -625,6 +651,7 @@ void Desktop::drawScene(const Camera& camera,const VrMatrix& projection,int widt
     for(std::size_t i=0;i<runtime->nodes().size();++i){if(runtime->nodes()[i].definition.kind!=Kind::Element||!matrices.visible[i])continue;auto p=i;bool selected=false;while(p!=noParent){if(runtime->nodes()[p].definition.id==selected_){selected=true;break;}p=runtime->nodes()[p].definition.parent;}if(selected){glPushMatrix();glMultMatrixd(matrices.world[i].m.data());geometry(runtime->nodes()[i].definition.geometry);glPopMatrix();}}
     glDisable(GL_POLYGON_OFFSET_LINE);glLineWidth(1);glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);glEnable(GL_LIGHTING);
   }
+  drawSpellAim(camera);
 }
 void Desktop::renderPhoto(){
   glDisable(GL_FOG);glViewport(0,0,viewWidth_,viewHeight_);glClearColor(.055f,.065f,.07f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,viewWidth_,0,viewHeight_,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);
@@ -684,6 +711,8 @@ void Desktop::startShared(Runtime& runtime){
   }catch(const std::exception&){sharedError_="공유 세계는 원격 LINK 서버 주소로 접속해주세요.";log(true,"Shared world requires a remote LINK server.");}
 }
 void Desktop::stopShared(){
+  spellAim_={};
+  voice_.setActive(false);voice_.leave();vrBrowser_.setVoiceState(false,false,true);
   ++sharedGeneration_;
   if(shared_){shared_->stop();shared_.reset();}
   sharedStatus_.clear();sharedError_.clear();sharedKey_.clear();sharedSavedToken_.clear();sharedTeleport_.reset();sharedRespawn_.reset();sharedFirst_=true;sharedObserver_=false;npcLatest_.reset();
@@ -730,8 +759,17 @@ void Desktop::updateViewer(Runtime& runtime,const Camera& camera,const std::opti
   Vec3 weaponPosition=add(camera.eye(),add(mul(forward,.55),add(mul(right,.28),mul(up,-.27))));
   Vec3 weaponAngles={angles[0]+30,angles[1],angles[2]-20};
   if(weapon){weaponPosition=weapon->position;weaponAngles=rotation(vrRotate(weapon->orientation,{1,0,0}),vrRotate(weapon->orientation,{0,1,0}),vrRotate(weapon->orientation,{0,0,1}));}
+  const Vec3 rawDirection=weapon?vrRotate(weapon->orientation,{0,0,-1}):forward;
+  const Vec3 pointer=weapon?vrTransformPoint(*weapon,{0,.04,.12}):camera.eye();
+  const bool aimReady=!photoOpen_&&!navigator_.loading()&&!textures_.loading()&&!connection_.active()&&
+    (xr_?vrInputFocused_&&vrHeadTracked_&&weapon.has_value()&&!vrBrowserVisible():!minimized_);
+  double pointerDistance=12;const auto pointerHit=xr_?raycastRay(runtime,pointer,rawDirection,&pointerDistance):noParent;
+  const bool pointingUi=pointerHit!=noParent&&pointerDistance<=12&&isUiInteraction(runtime,runtime.nodes()[pointerHit].definition.id);
+  spellAim_=spellAim(runtime,VrRay{pointer,rawDirection},aimReady&&!pointingUi);
+  if(spellAim_.valid&&!xr_)spellAim_.pointerOrigin=weaponPosition;
+  const auto direction=spellAim_.valid?spellAim_.direction:rawDirection;
   runtime.setViewerState(Value::Map{{"position",vecValue(camera.eye())},{"rotation",vecValue(angles)},{"forward",vecValue(forward)},
-    {"weaponForward",vecValue(weapon?vrRotate(weapon->orientation,{0,0,-1}):forward)},{"weaponPosition",vecValue(weaponPosition)},{"weaponRotation",vecValue(weaponAngles)}});
+    {"weaponForward",vecValue(direction)},{"weaponPosition",vecValue(weaponPosition)},{"weaponRotation",vecValue(weaponAngles)}});
   if(shared_&&!sharedObserver_&&!sharedFirst_)shared_->updatePose(camera.eye(),std::atan2(-forward[0],-forward[2])*180/pi);
 }
 void Desktop::syncDynamicText(Runtime& runtime){
@@ -740,6 +778,7 @@ void Desktop::syncDynamicText(Runtime& runtime){
 }
 
 void Desktop::startVr(){
+  endMouseLook();
   if(xr_)return;
   try{
     closePhoto();wglMakeCurrent(glDc_,glContext_);
@@ -829,7 +868,7 @@ void Desktop::reportVr(const std::filesystem::path& path,bool okay,const std::st
 void Desktop::drawVrRays(){
   glPushAttrib(GL_ENABLE_BIT|GL_CURRENT_BIT|GL_LINE_BIT|GL_POINT_BIT|GL_DEPTH_BUFFER_BIT);
   glDisable(GL_LIGHTING);glDisable(GL_TEXTURE_2D);glDisable(GL_FOG);glDepthMask(GL_FALSE);glLineWidth(2);
-  for(std::size_t hand=0;hand<2;++hand)if(vrRays_[hand]){
+  for(std::size_t hand=0;hand<2;++hand)if(vrRays_[hand]&&!(hand==1&&spellAim_.valid&&!vrBrowserVisible())){
     const auto& ray=*vrRays_[hand];const auto point=add(ray.origin,mul(ray.direction,std::min(vrDistances_[hand],12.)));
     glColor3f(hand?.25f:.40f,hand?.85f:.65f,hand?.75f:1.f);glBegin(GL_LINES);glVertex3dv(ray.origin.data());glVertex3dv(point.data());glEnd();
     if(vrDistances_[hand]<12){glPointSize(7);glBegin(GL_POINTS);glVertex3dv(point.data());glEnd();}
@@ -843,6 +882,7 @@ void Desktop::frameVr(double desktopDelta){
     const std::string sessionState=xr_->sessionStateName();
     if(sessionState!=vrSessionState_){vrSessionState_=sessionState;log(false,"OpenXR session: "+sessionState);}
     if(xr_->exitRequested()){vrWanted_=false;stopVr();return;}
+    if(!xr_->focused())voice_.setActive(false);
     if(!xr_->running()){
       vehicleNeutral();walkKeys_.fill(false);vrInputFocused_=vrHeadTracked_=vrLeftStickActive_=vrRightStickActive_=false;
       setVrInputStatus("waiting-session",L"VR 연결 대기 · 헤드셋에서 LINK 앱을 열어주세요");
@@ -861,6 +901,7 @@ void Desktop::frameVr(double desktopDelta){
     const bool visible=frame.shouldRender&&frame.head.valid()&&frame.eyes[0].pose.valid()&&frame.eyes[1].pose.valid();
     const auto handTracked=[&](std::size_t index){const auto& hand=frame.hands[index];return hand.active&&hand.aim.valid()&&hand.aim.positionTracked&&hand.aim.orientationTracked;};
     vrInputFocused_=xr_->focused()&&frame.inputFocused;vrHeadTracked_=tracked;
+    if(!vrInputFocused_)voice_.setActive(false);
     vrLeftStickActive_=frame.hands[0].stickActive;
     vrRightStickActive_=frame.hands[1].stickActive;
     if(vrInputFocused_)++vrFocusedFrames_;
@@ -932,6 +973,7 @@ void Desktop::frameVr(double desktopDelta){
       if(inputReady&&!runtime->vehicle()&&!connection_.active()&&frame.menuPressed&&runtime->input("menu","controller"))++vrMenuInteractions_;
       vehicleControls(frame.dt,inputReady,&frame);
       if(worldPreparedInput)runtime->update(frame.dt);
+      updateViewer(*runtime,viewer,weapon);
       if(vehicleDriving_)vehicleVrCamera(head,vehicleRecenter);
       syncDynamicText(*runtime);
       if(tracked)++vrHeadSamples_;
@@ -942,6 +984,7 @@ void Desktop::frameVr(double desktopDelta){
           double distance=12;const auto hit=raycastRay(*runtime,vrRays_[hand]->origin,vrRays_[hand]->direction,&distance);
           if(hit!=noParent&&distance<=12)vrDistances_[hand]=distance;
           if(frame.hands[hand].selectPressed){
+            updateViewer(*runtime,viewer,weapon);
             const auto id=hit!=noParent&&distance<=12?runtime->nodes()[hit].definition.id:std::string{};
             if(!id.empty()&&(runtime->vehicle()||runtime->hasInteraction(id))){selected_=vehicleInteract(id)?id:runtime->interact(id);++vrClicks_;xr_->haptic(hand);refreshInspector();}
             else if(hand==1&&runtime->input("primary","controller")){xr_->haptic(hand);}
@@ -971,7 +1014,13 @@ void Desktop::frameVr(double desktopDelta){
   }
 }
 
-void Desktop::request(const std::string& address){
+void Desktop::request(const std::string& input){
+  endMouseLook();
+  auto address=input;
+  if(address.find("://")==std::string::npos){
+    VrBrowser entry;entry.setAddress(address);
+    if(const auto command=entry.submit())address=command->address;
+  }
   const bool entrance=address=="link://local/nexus"&&(!navigator_.current()||navigator_.current()->world().address!=address);
   connection_.cancel();connectionTarget_.clear();connectionAnchorReady_=false;
   if(xr_&&vrBrowserVisible()){vrBrowserNavigationPending_=true;vrBrowserOpen_=true;vrBrowser_.setStatus("Connecting to "+address,true);}
@@ -1000,6 +1049,13 @@ void Desktop::updateWalk(double seconds){
   if(const auto* portal=enteredPortal(world,from,to)){const auto address=portal->address;log(false,"Portal "+portal->id+" -> "+address);request(address);}
 }
 void Desktop::command(int id){
+  endMouseLook();
+  if(id==BookmarkToggle){const auto target=utf8(windowText(address_));if(!vrBrowser_.toggleBookmark(target))MessageBoxW(window_,wide(vrBrowser_.error()).c_str(),L"LINK 즐겨찾기",MB_OK|MB_ICONINFORMATION);layout();return;}
+  if(id==BookmarkList){showBookmarks();return;}
+  if(id>=BookmarkFirst&&id<BookmarkFirst+static_cast<int>(BookmarkStore::maximum)){const auto index=static_cast<std::size_t>(id-BookmarkFirst);if(index<vrBrowser_.bookmarks().size())request(vrBrowser_.bookmarks()[index]);return;}
+  if(id>=BookmarkRemoveFirst&&id<BookmarkRemoveFirst+static_cast<int>(BookmarkStore::maximum)){const auto index=static_cast<std::size_t>(id-BookmarkRemoveFirst);if(index<vrBrowser_.bookmarks().size()){const auto address=vrBrowser_.bookmarks()[index];vrBrowser_.toggleBookmark(address);layout();}return;}
+  if(id==VoiceToggle){toggleVoice();return;}if(id==VoiceMute){toggleVoiceMute();return;}
+
   if(id==Cancel&&connection_.active()){command(Home);return;}
   if(id==Home||id==Stop){connection_.cancel();connectionTarget_.clear();connectionAnchorReady_=false;}
   if(id==BrowserPanel){if(xr_)showVrBrowser();return;}
@@ -1032,11 +1088,23 @@ void Desktop::command(int id){
   refreshShell();
 }
 void Desktop::toggleTools(){
+  endMouseLook();
   toolsOpen_=!toolsOpen_;if(!toolsOpen_&&(GetFocus()==nodes_||GetFocus()==inspector_||GetFocus()==logs_||GetFocus()==controls_[DeveloperClose]))SetFocus(navigator_.current()?viewport_:address_);
   layout();render();
 }
+void Desktop::showBookmarks(){
+  endMouseLook();
+  vehicleNeutral();walkKeys_.fill(false);HMENU menu=CreatePopupMenu(),remove=CreatePopupMenu();
+  AppendMenuW(menu,MF_STRING,BookmarkToggle,vrBrowser_.isBookmarked(utf8(windowText(address_)))?L"현재 주소 즐겨찾기 해제\tCtrl+D":L"현재 주소 즐겨찾기 등록\tCtrl+D");
+  if(vrBrowser_.bookmarks().empty())AppendMenuW(menu,MF_STRING|MF_GRAYED,0,L"저장한 세계가 없습니다");
+  else {AppendMenuW(menu,MF_SEPARATOR,0,nullptr);for(std::size_t i=0;i<vrBrowser_.bookmarks().size();++i){const auto label=wide(vrBrowser_.bookmarks()[i]);AppendMenuW(menu,MF_STRING,BookmarkFirst+i,label.c_str());AppendMenuW(remove,MF_STRING,BookmarkRemoveFirst+i,label.c_str());}AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(remove),L"즐겨찾기 삭제");}
+  RECT anchor{};GetWindowRect(controls_[BookmarkList],&anchor);const auto selected=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_RIGHTALIGN|TPM_TOPALIGN,anchor.right,anchor.bottom+px(5),window_,nullptr);
+  if(vrBrowser_.bookmarks().empty())DestroyMenu(remove);DestroyMenu(menu);if(selected)command(selected);
+}
 void Desktop::showMenu(){
+  endMouseLook();
   vehicleNeutral();walkKeys_.fill(false);HMENU menu=CreatePopupMenu();const bool active=navigator_.current()!=nullptr,loading=navigator_.loading()||textures_.loading();
+  AppendMenuW(menu,MF_STRING,BookmarkList,L"즐겨찾기");
   AppendMenuW(menu,MF_STRING,FocusAddress,L"주소로 이동\tCtrl+L");AppendMenuW(menu,MF_STRING|(!displayAddress_.empty()?0:MF_GRAYED),Reload,L"새로 고침\tF5");
   AppendMenuW(menu,MF_STRING,Home,L"홈");AppendMenuW(menu,MF_STRING|(active?0:MF_GRAYED),Stop,L"실행 중지");if(loading)AppendMenuW(menu,MF_STRING,Cancel,L"로딩 취소\tEsc");
   AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
@@ -1045,10 +1113,12 @@ void Desktop::showMenu(){
   if(xr_)AppendMenuW(menu,MF_STRING,VrRecenter,L"VR 시점 다시 맞추기\tF9");
   AppendMenuW(menu,MF_STRING|(vrOptions.turnMode==VrTurnMode::Snap?MF_CHECKED:0),VrSnap,L"VR 스냅 회전");
   AppendMenuW(menu,MF_STRING|(vrOptions.turnMode==VrTurnMode::Smooth?MF_CHECKED:0),VrSmooth,L"VR 부드러운 회전");
+  if(shared_&&!sharedObserver_){const auto voice=voice_.status();AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING|(shared_->connected()?0:MF_GRAYED),VoiceToggle,voice.enabled?L"음성채팅 나가기":L"음성채팅 참여");AppendMenuW(menu,MF_STRING|(voice.enabled?0:MF_GRAYED),VoiceMute,voice.muted?L"마이크 켜기":L"마이크 음소거");}
   AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING|(toolsOpen_?MF_CHECKED:0),DeveloperTools,L"개발자 도구\tF12");
   RECT anchor{};GetWindowRect(controls_[Menu],&anchor);int selected=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_RIGHTALIGN|TPM_TOPALIGN,anchor.right,anchor.bottom+px(5),window_,nullptr);DestroyMenu(menu);if(selected)command(selected);
 }
 bool Desktop::shortcut(WPARAM key,bool control,bool repeated){
+  if(key==VK_ESCAPE&&mouseLookLocked_){endMouseLook();return true;}
   if(connection_.active()){
     if(key==VK_ESCAPE){command(Home);return true;}
     if(control&&(key=='L'||key=='l')){command(Home);command(FocusAddress);return true;}
@@ -1071,17 +1141,18 @@ bool Desktop::shortcut(WPARAM key,bool control,bool repeated){
   if(!control&&!(GetKeyState(VK_MENU)&0x8000)&&GetFocus()==viewport_&&!photoOpen_&&!navigator_.loading()&&!textures_.loading()&&!connection_.active()&&(!xr_||(vrInputFocused_&&vrHeadTracked_))){
     std::string action;if(key=='F')action="primary";if(key=='0')action="spell_melee";if(key>='1'&&key<='4')action="spell_"+std::string(1,static_cast<char>(key));
     if(!action.empty())if(auto* runtime=navigator_.current();runtime&&std::find(runtime->world().extensions.begin(),runtime->world().extensions.end(),"input-v1")!=runtime->world().extensions.end()){
-      if(!repeated)runtime->input(action,"keyboard");return true;
+      if(!repeated){if(action=="primary"&&!xr_)updateViewer(*runtime,camera_);runtime->input(action,"keyboard");}return true;
     }
   }
   if(key==VK_TAB&&!control&&!(GetKeyState(VK_SHIFT)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)&&GetFocus()==viewport_&&!photoOpen_&&!navigator_.loading()&&!textures_.loading()){
     auto* runtime=navigator_.current();
     if(runtime&&std::find(runtime->world().extensions.begin(),runtime->world().extensions.end(),"input-v1")!=runtime->world().extensions.end()&&(!xr_||(xr_->focused()&&vrInputFocused_&&vrHeadTracked_))){
-      if(!repeated)runtime->input("menu","keyboard");return true;
+      if(!repeated){runtime->input("menu","keyboard");endMouseLook();}return true;
     }
   }
   if(key==VK_F8){command(VrToggle);return true;}
   if(key==VK_F9){if(xr_)command(VrRecenter);return true;}
+  if(control&&(key=='D'||key=='d')){if(!repeated)command(BookmarkToggle);return true;}
   if(control&&(key=='L'||key=='l')){command(FocusAddress);return true;}
   if(key==VK_F12){command(DeveloperTools);return true;}
   if(key==VK_F5){command(Reload);return true;}
@@ -1107,6 +1178,7 @@ void Desktop::refreshShell(){
   setText(status_,text);if(changed)layout();
 }
 void Desktop::clearWorldGraphics(){
+  endMouseLook();
   stopShared();
   vehicleNeutral();vehicleDriving_=vehicleCockpit_=vehicleVrAnchored_=false;vehicleResult_.clear();
   walkKeys_.fill(false);
@@ -1128,6 +1200,7 @@ void Desktop::setPhotoControls(){
   InvalidateRect(window_,nullptr,FALSE);
 }
 void Desktop::openPhoto(std::size_t index){
+  endMouseLook();
   auto* runtime=navigator_.current();if(!runtime||photoNodes_.empty())return;
   walkKeys_.fill(false);photoIndex_=index%photoNodes_.size();const auto& node=runtime->nodes()[photoNodes_[photoIndex_]].definition;
   selected_=node.id;wglMakeCurrent(glDc_,glContext_);viewerTexture_=nullptr;
@@ -1146,7 +1219,7 @@ void Desktop::refreshInspector(){
   if(structure!=lastStructure_){lastStructure_=structure;SendMessageW(nodes_,LB_RESETCONTENT,0,0);nodeIds_.clear();if(runtime)for(const auto& n:runtime->nodes()){int depth=0;auto parent=n.definition.parent;while(parent!=noParent){++depth;parent=runtime->nodes()[parent].definition.parent;}auto kind=n.definition.kind==Kind::Object?L"O  ":n.definition.kind==Kind::Component?L"C  ":L"·  ";std::wstring label(depth*2,L' ');label+=kind;label+=wide(n.definition.name.empty()?n.definition.id:n.definition.name);SendMessageW(nodes_,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));nodeIds_.push_back(n.definition.id);}}
   if(!runtime||selected_.empty()){
     if(walking()){
-      std::wstring help=L"화면을 클릭한 뒤 이동하세요.\r\n\r\nWASD / 방향키: 걷기\r\n마우스 드래그: 둘러보기";
+      std::wstring help=L"화면을 클릭한 뒤 이동하세요.\r\n\r\nWASD / 방향키: 걷기\r\n마우스 이동: 둘러보기 · Esc: 커서 해제";
       if(!photoNodes_.empty())help+=L"\r\n사진 더블클릭: 크게 보기";
       if(!runtime->world().portals.empty())help+=L"\r\n\r\n포탈로 걸어 들어가 다음 공간으로 이동하세요.";
       else help+=L"\r\n\r\n걸음을 옮겨 새로운 공간을 탐험하세요.";
@@ -1165,6 +1238,7 @@ void Desktop::refreshInspector(){
 }
 void Desktop::click(int x,int y){
   auto* runtime=navigator_.current();if(vrBrowserVisible()||connection_.active()||!runtime||photoOpen_)return;
+  if(!xr_)updateViewer(*runtime,camera_);
   const auto hit=raycast(*runtime,camera_,x,y,viewWidth_,viewHeight_);
   if(hit==noParent){runtime->input("primary","keyboard");return;}
   const auto id=runtime->nodes()[hit].definition.id;
@@ -1175,7 +1249,21 @@ void Desktop::click(int x,int y){
 bool Desktop::clickBinding(std::size_t binding){
   auto* runtime=navigator_.current();if(!runtime)return false;
   auto nearest=[&](std::size_t node){while(node!=noParent&&runtime->nodes()[node].definition.script.empty())node=runtime->nodes()[node].definition.parent;return node;};
-  auto send=[&](int x,int y){auto hit=raycast(*runtime,camera_,x,y,viewWidth_,viewHeight_);if(hit==noParent||nearest(hit)!=binding)return false;SendMessageW(viewport_,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));SendMessageW(viewport_,WM_LBUTTONUP,0,MAKELPARAM(x,y));return true;};
+  auto send=[&](int x,int y){
+    auto hit=raycast(*runtime,camera_,x,y,viewWidth_,viewHeight_);if(hit==noParent||nearest(hit)!=binding)return false;
+    if(walking()&&!xr_){
+      // Owned diagnostics follow the same enter / aim / center-click sequence.
+      const double tangent=std::tan(45*pi/360),aspect=double(viewWidth_)/viewHeight_;
+      const auto direction=unit(add(camera_.forward(),add(mul(camera_.right(),(2.*x/viewWidth_-1)*aspect*tangent),mul(camera_.up(),(1-2.*y/viewHeight_)*tangent))));
+      const auto previous=camera_;SetFocus(viewport_);
+      if(!mouseLookLocked_){SendMessageW(viewport_,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(viewWidth_/2,viewHeight_/2));SendMessageW(viewport_,WM_LBUTTONUP,0,MAKELPARAM(viewWidth_/2,viewHeight_/2));}
+      if(!mouseLookLocked_)return false;
+      camera_.jump(previous.eye(),add(previous.eye(),mul(direction,previous.distance)));x=viewWidth_/2;y=viewHeight_/2;
+      const auto centered=raycast(*runtime,camera_,x,y,viewWidth_,viewHeight_);
+      if(centered==noParent||nearest(centered)!=binding){camera_=previous;return false;}
+    }
+    const auto before=clicks_;SendMessageW(viewport_,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));SendMessageW(viewport_,WM_LBUTTONUP,0,MAKELPARAM(x,y));return clicks_>before;
+  };
   auto matrices=sceneMatrices(*runtime);double tangent=std::tan(45*pi/360),aspect=double(viewWidth_)/viewHeight_;
   for(std::size_t i=0;i<runtime->nodes().size();++i){if(runtime->nodes()[i].definition.kind!=Kind::Element||nearest(i)!=binding)continue;auto to=sub(matrices.world[i].point({0,0,0}),camera_.eye());double depth=dot(to,camera_.forward());if(depth<=.05)continue;int x=int((dot(to,camera_.right())/(depth*tangent*aspect)+1)*viewWidth_/2),y=int((1-dot(to,camera_.up())/(depth*tangent))*viewHeight_/2);if(x>=0&&x<viewWidth_&&y>=0&&y<viewHeight_&&send(x,y))return true;}
   // Fall back to a bounded screen scan if another piece occludes an element's center.
@@ -1207,10 +1295,13 @@ void Desktop::frame(){
   if(vrStartupPending_&&!navigator_.loading()&&!textures_.loading())vrStartupPending_=false;
   if(vrWanted_&&!xr_&&!vrStartupPending_)startVr();
   if(!xr_)advanceConnection(delta,!minimized_);
-  if(runtime&&!xr_&&!minimized_&&viewWidth_>0&&viewHeight_>0){vehicleControls(delta,GetFocus()==viewport_&&!modalLoops_);updateWalk(delta);updateViewer(*runtime,camera_);runtime->update(std::clamp(delta,0.,.1));vehicleCamera();syncDynamicText(*runtime);}
+  if(runtime&&!xr_&&!minimized_&&viewWidth_>0&&viewHeight_>0){vehicleControls(delta,GetFocus()==viewport_&&!modalLoops_);updateWalk(delta);updateViewer(*runtime,camera_);runtime->update(std::clamp(delta,0.,.1));updateViewer(*runtime,camera_);vehicleCamera();syncDynamicText(*runtime);}
   if(now-lastInspect_>std::chrono::milliseconds(200)){refreshInspector();lastInspect_=now;if(toolsOpen_){RECT footer{contentWidth_,height_-px(31),width_,height_};InvalidateRect(window_,&footer,FALSE);}}
+  if(mouseLookLocked_&&!mouseLookEligible())endMouseLook();
   if(xr_)frameVr(delta);else render();
-  if(!vrBrowserSmokePath.empty())vrBrowserSmoke();
+  pollVoice();
+  if(!mouseLookSmokePath.empty())mouseLookSmoke();
+  else if(!vrBrowserSmokePath.empty())vrBrowserSmoke();
   if(!vrSmokePath.empty()){
     if(vrFrames_>=120&&!connection_.active()){
       const auto path=vrSmokePath;vrSmokePath.clear();const bool okay=vrHeadSamples_>0&&vrFocusedFrames_>0;
@@ -1674,7 +1765,7 @@ void Desktop::gallerySmoke(){
       break;
     }
     jumpView(0);SetFocus(viewport_);const auto lookStart=camera_.eye(),lookDirection=camera_.forward();int x=viewWidth_/2,y=viewHeight_/2;
-    SendMessageW(viewport_,WM_RBUTTONDOWN,MK_RBUTTON,MAKELPARAM(x,y));SendMessageW(viewport_,WM_MOUSEMOVE,MK_RBUTTON,MAKELPARAM(x+32,y+16));SendMessageW(viewport_,WM_RBUTTONUP,0,MAKELPARAM(x+32,y+16));
+    SendMessageW(viewport_,WM_RBUTTONDOWN,MK_RBUTTON,MAKELPARAM(x,y));mouseLookDelta(32,16);SendMessageW(viewport_,WM_RBUTTONUP,0,MAKELPARAM(x,y));endMouseLook();
     galleryLook_=std::sqrt(dot(sub(camera_.eye(),lookStart),sub(camera_.eye(),lookStart)))<1e-8&&dot(sub(camera_.forward(),lookDirection),sub(camera_.forward(),lookDirection))>.001; // Looking must rotate without orbiting the walker.
     jumpView(0);SetFocus(viewport_);SendMessageW(viewport_,WM_KEYDOWN,'A',0);galleryTime_=Clock::now();galleryStage_=1;return;
   }
@@ -1721,11 +1812,8 @@ void Desktop::finishGallerySmoke(bool okay){
 }
 bool Desktop::homeLayoutFits()const{
   if(navigator_.current()||!windowText(address_).empty())return false;
-  if(!IsWindowVisible(controls_.at(EnterLink)))return false;
-  RECT entry{};GetWindowRect(controls_.at(EnterLink),&entry);MapWindowPoints(nullptr,window_,reinterpret_cast<POINT*>(&entry),2);
-  if(entry.left<0||entry.right>contentWidth_||entry.top<addressPill_.bottom||entry.bottom>homeAnchor_+px(160))return false;
   RECT previous{};bool first=true;
-  for(auto id:{Gallery,RoomA,RoomB,MotorLab}){HWND child=controls_.at(id);if(!IsWindowVisible(child))return false;RECT rect{};GetWindowRect(child,&rect);MapWindowPoints(nullptr,window_,reinterpret_cast<POINT*>(&rect),2);if(rect.left<0||rect.right>contentWidth_||rect.top<addressPill_.bottom||rect.bottom>height_-px(44))return false;RECT overlap{};if(!first&&IntersectRect(&overlap,&previous,&rect))return false;previous=rect;first=false;}
+  for(auto id:{Gallery,RoomA,RoomB,MotorLab,EnterLink}){HWND child=controls_.at(id);if(!IsWindowVisible(child))return false;RECT rect{};GetWindowRect(child,&rect);MapWindowPoints(nullptr,window_,reinterpret_cast<POINT*>(&rect),2);if(rect.left<0||rect.right>contentWidth_||rect.top<addressPill_.bottom||rect.bottom>height_-px(44))return false;if(!first&&(rect.left<previous.right||rect.top!=previous.top||rect.bottom!=previous.bottom||rect.right-rect.left!=previous.right-previous.left))return false;previous=rect;first=false;}
   RECT edit{};GetWindowRect(address_,&edit);MapWindowPoints(nullptr,window_,reinterpret_cast<POINT*>(&edit),2);return edit.left>addressPill_.left&&edit.right<addressPill_.right&&edit.top>=addressPill_.top&&edit.bottom<=addressPill_.bottom;
 }
 void Desktop::shellSmoke(){
@@ -1735,9 +1823,9 @@ void Desktop::shellSmoke(){
   if(shellStage_==0){
     if(Clock::now()-started_<std::chrono::milliseconds(350))return;
     shellHome_=homeLayoutFits()&&!toolsOpen_&&!IsWindowVisible(nodes_)&&!IsWindowVisible(inspector_)&&!IsWindowVisible(logs_)&&!IsWindowVisible(status_);
-    if(!shellHome_){fail("Home must start with an empty address, Enter LINK, four shortcuts, and hidden developer tools");return;}save(L".home.bmp");
+    if(!shellHome_){fail("Home must start with an empty address, five world shortcuts, and hidden developer tools");return;}save(L".home.bmp");
     SetWindowTextW(address_,L"link://local/room-a");SetFocus(controls_[Menu]);BYTE keys[256]{};GetKeyboardState(keys);BYTE simulated[256]{};std::copy_n(keys,256,simulated);simulated[VK_CONTROL]|=0x80;SetKeyboardState(simulated);SendMessageW(window_,WM_KEYDOWN,'L',0);SetKeyboardState(keys);DWORD begin=0,end=0;SendMessageW(address_,EM_GETSEL,reinterpret_cast<WPARAM>(&begin),reinterpret_cast<LPARAM>(&end));shellFocus_=GetFocus()==address_&&begin==0&&end==windowText(address_).size();SetWindowTextW(address_,L"");
-    int width=viewWidth_;SendMessageW(window_,WM_KEYDOWN,VK_F12,0);shellTools_=toolsOpen_&&IsWindowVisible(nodes_)&&viewWidth_<width;SendMessageW(window_,WM_KEYDOWN,VK_F12,0);shellTools_=shellTools_&&!toolsOpen_&&!IsWindowVisible(nodes_)&&viewWidth_==width;
+    int width=viewWidth_;SendMessageW(window_,WM_KEYDOWN,VK_F12,0);shellTools_=toolsOpen_&&IsWindowVisible(nodes_)&&viewWidth_<width&&homeLayoutFits();SendMessageW(window_,WM_KEYDOWN,VK_F12,0);shellTools_=shellTools_&&!toolsOpen_&&!IsWindowVisible(nodes_)&&viewWidth_==width;
     RECT original{};GetWindowRect(window_,&original);SetWindowPos(window_,nullptr,0,0,900,650,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);shellResize_=homeLayoutFits();save(L".small.bmp");
     UINT originalDpi=dpi_;RECT enlarged{original.left,original.top,original.left+1440,original.top+900};SendMessageW(window_,WM_DPICHANGED,MAKELPARAM(144,144),reinterpret_cast<LPARAM>(&enlarged));shellDpi_=dpi_==144&&homeLayoutFits();save(L".dpi150.bmp");SendMessageW(window_,WM_DPICHANGED,MAKELPARAM(originalDpi,originalDpi),reinterpret_cast<LPARAM>(&original));
     if(!shellFocus_||!shellTools_||!shellResize_||!shellDpi_){fail("Address focus, F12, resize, or synthetic 150-percent layout failed");return;}
@@ -1766,13 +1854,15 @@ void Desktop::finishShellSmoke(bool okay){
 LRESULT Desktop::message(UINT message,WPARAM wParam,LPARAM lParam){
   switch(message){
     case WM_CREATE:createControls();layout();SetTimer(window_,1,16,nullptr);return 0;
-    case WM_SIZE:minimized_=wParam==SIZE_MINIMIZED;if(!minimized_&&viewport_)layout();return 0;
+    case WM_SIZE:endMouseLook();minimized_=wParam==SIZE_MINIMIZED;if(minimized_){voice_.setActive(false);endMouseLook();}if(!minimized_&&viewport_)layout();return 0;
     case WM_GETMINMAXINFO:{auto* info=reinterpret_cast<MINMAXINFO*>(lParam);info->ptMinTrackSize={px(720),px(560)};return 0;}
-    case WM_DPICHANGED:{dpi_=HIWORD(wParam);auto* rect=reinterpret_cast<RECT*>(lParam);SetWindowPos(window_,nullptr,rect->left,rect->top,rect->right-rect->left,rect->bottom-rect->top,SWP_NOZORDER|SWP_NOACTIVATE);createFonts();layout();return 0;}
-    case WM_COMMAND:if(LOWORD(wParam)==Address&&HIWORD(wParam)==EN_CHANGE){InvalidateRect(address_,nullptr,TRUE);return 0;}if(LOWORD(wParam)==Address&&(HIWORD(wParam)==EN_SETFOCUS||HIWORD(wParam)==EN_KILLFOCUS)){InvalidateRect(window_,&addressPill_,FALSE);return 0;}if(HIWORD(wParam)==BN_CLICKED||(LOWORD(wParam)==NodeList&&HIWORD(wParam)==LBN_SELCHANGE))command(LOWORD(wParam));return 0;
+    case WM_DPICHANGED:{endMouseLook();dpi_=HIWORD(wParam);auto* rect=reinterpret_cast<RECT*>(lParam);SetWindowPos(window_,nullptr,rect->left,rect->top,rect->right-rect->left,rect->bottom-rect->top,SWP_NOZORDER|SWP_NOACTIVATE);createFonts();layout();return 0;}
+    case WM_COMMAND:if(LOWORD(wParam)==Address&&HIWORD(wParam)==EN_CHANGE){InvalidateRect(address_,nullptr,TRUE);if(controls_.contains(BookmarkToggle))InvalidateRect(controls_[BookmarkToggle],nullptr,FALSE);return 0;}if(LOWORD(wParam)==Address&&(HIWORD(wParam)==EN_SETFOCUS||HIWORD(wParam)==EN_KILLFOCUS)){InvalidateRect(window_,&addressPill_,FALSE);return 0;}if(HIWORD(wParam)==BN_CLICKED||(LOWORD(wParam)==NodeList&&HIWORD(wParam)==LBN_SELCHANGE))command(LOWORD(wParam));return 0;
     case WM_KEYDOWN:if(shortcut(wParam,(GetKeyState(VK_CONTROL)&0x8000)!=0,(lParam&(1LL<<30))!=0))return 0;break;
     case WM_DRAWITEM:if(wParam){drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(lParam));return TRUE;}break;
+    case WM_ACTIVATEAPP:if(!wParam){voice_.setActive(false);endMouseLook();}break;
     case WM_ENTERMENULOOP:case WM_ENTERSIZEMOVE:
+      endMouseLook();voice_.setActive(false);
       vehicleNeutral();walkKeys_.fill(false);++modalLoops_;if(xr_)SetTimer(window_,1,1,nullptr);return 0;
     case WM_EXITMENULOOP:case WM_EXITSIZEMOVE:
       if(modalLoops_)--modalLoops_;if(!modalLoops_)SetTimer(window_,1,16,nullptr);return 0;
@@ -1782,10 +1872,12 @@ LRESULT Desktop::message(UINT message,WPARAM wParam,LPARAM lParam){
     case WM_CTLCOLORSTATIC:{auto dc=reinterpret_cast<HDC>(wParam);auto child=reinterpret_cast<HWND>(lParam);if(child==controls_[PhotoTitle]){SetTextColor(dc,RGB(225,233,239));SetBkColor(dc,RGB(14,17,18));return reinterpret_cast<LRESULT>(photoBrush_);}SetTextColor(dc,child==status_&&shellError_?RGB(166,102,46):RGB(94,112,132));SetBkColor(dc,RGB(255,255,255));return reinterpret_cast<LRESULT>(background_);}
     case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{auto dc=reinterpret_cast<HDC>(wParam);SetTextColor(dc,RGB(51,65,85));SetBkColor(dc,RGB(255,255,255));return reinterpret_cast<LRESULT>(background_);}
     case WM_CLOSE:DestroyWindow(window_);return 0;
-    case WM_DESTROY:KillTimer(window_,1);vrWanted_=false;stopVr();clearWorldGraphics();navigator_.stop();destroyGl();PostQuitMessage(exitCode_);return 0;
+    case WM_DESTROY:endMouseLook();KillTimer(window_,1);vrWanted_=false;stopVr();clearWorldGraphics();navigator_.stop();destroyGl();PostQuitMessage(exitCode_);return 0;
   }return DefWindowProcW(window_,message,wParam,lParam);
 }
 LRESULT Desktop::viewMessage(UINT message,WPARAM wParam,LPARAM lParam){
+  if(message==WM_INPUT){mouseLookInput(reinterpret_cast<HRAWINPUT>(lParam));return DefWindowProcW(viewport_,message,wParam,lParam);}
+  if(message==WM_SETCURSOR&&mouseLookLocked_){if(!mouseLookTestMode())SetCursor(nullptr);return TRUE;}
   int x=GET_X_LPARAM(lParam),y=GET_Y_LPARAM(lParam);
   if(vrBrowserVisible()){
     if(message==WM_LBUTTONDOWN||message==WM_LBUTTONUP||message==WM_LBUTTONDBLCLK||message==WM_RBUTTONDOWN||message==WM_RBUTTONUP||message==WM_MOUSEMOVE||message==WM_MOUSEWHEEL)return 0;
@@ -1799,16 +1891,25 @@ LRESULT Desktop::viewMessage(UINT message,WPARAM wParam,LPARAM lParam){
     case WM_GETDLGCODE:if(vrBrowserVisible())return DLGC_WANTALLKEYS|DLGC_WANTCHARS|DLGC_WANTARROWS;if(walking())return DLGC_WANTARROWS|DLGC_WANTCHARS;break;
     case WM_CHAR:if(vrBrowserVisible()){vrBrowserCharacter(static_cast<wchar_t>(wParam));return 0;}break;
     case WM_KEYDOWN:case WM_KEYUP:if(walking()&&movementKey(wParam)){if(!photoOpen_)walkKeys_[static_cast<std::size_t>(wParam)]=message==WM_KEYDOWN;return 0;}break;
-    case WM_KILLFOCUS:walkKeys_.fill(false);vehicleNeutral();break;
+    case WM_KILLFOCUS:endMouseLook();walkKeys_.fill(false);vehicleNeutral();break;
     case WM_ERASEBKGND:return 1;
     case WM_PAINT:{PAINTSTRUCT ps{};BeginPaint(viewport_,&ps);EndPaint(viewport_,&ps);render();return 0;}
-    case WM_LBUTTONDBLCLK:if(!photoOpen_){click(x,y);auto* runtime=navigator_.current();if(runtime&&!selected_.empty()&&photoImage(runtime->find(selected_).definition))openPhoto(photoIndex_);}return 0;
-    case WM_LBUTTONDOWN:case WM_RBUTTONDOWN:if(photoOpen_)return 0;SetFocus(viewport_);SetCapture(viewport_);dragButton_=message==WM_LBUTTONDOWN?1:2;lastMouse_=downMouse_={x,y};dragged_=false;return 0;
-    case WM_MOUSEMOVE:if(dragButton_){int dx=x-lastMouse_.x,dy=y-lastMouse_.y;if(std::abs(x-downMouse_.x)+std::abs(y-downMouse_.y)>3)dragged_=true;if(dragged_){if(walking())lookWalk(dx,dy);else if(dragButton_==1){camera_.yaw-=dx*.008;camera_.pitch=std::clamp(camera_.pitch+dy*.008,-1.48,1.48);}else{double scale=camera_.distance*.0017;camera_.target=add(camera_.target,add(mul(camera_.right(),-dx*scale),mul(camera_.up(),dy*scale)));}}lastMouse_={x,y};return 0;}break;
-    case WM_LBUTTONUP:case WM_RBUTTONUP:{bool interact=dragButton_==1&&message==WM_LBUTTONUP&&!dragged_;dragButton_=0;ReleaseCapture();if(interact)click(x,y);return 0;}
-    case WM_CAPTURECHANGED:dragButton_=0;return 0;
+    case WM_LBUTTONDBLCLK:if(!photoOpen_){if(!mouseLookLocked_&&clickUi(x,y))return 0;if(mouseLookLocked_){x=viewWidth_/2;y=viewHeight_/2;}click(x,y);auto* runtime=navigator_.current();if(runtime&&!selected_.empty()&&photoImage(runtime->find(selected_).definition))openPhoto(photoIndex_);}return 0;
+    case WM_LBUTTONDOWN:case WM_RBUTTONDOWN:
+      if(photoOpen_)return 0;SetFocus(viewport_);
+      if(mouseLookLocked_){mouseLookButtons_|=message==WM_LBUTTONDOWN?1u:2u;return 0;}
+      if(message==WM_LBUTTONDOWN){uiPointerDown_=uiTargetAt(x,y);if(!uiPointerDown_.empty()){SetCapture(viewport_);dragButton_=1;lastMouse_=downMouse_={x,y};dragged_=false;return 0;}}
+      if(beginMouseLook())return 0;
+      SetCapture(viewport_);dragButton_=message==WM_LBUTTONDOWN?1:2;lastMouse_=downMouse_={x,y};dragged_=false;return 0;
+    case WM_MOUSEMOVE:if(mouseLookLocked_)return 0;if(!uiPointerDown_.empty()){if(std::abs(x-downMouse_.x)+std::abs(y-downMouse_.y)>3)dragged_=true;lastMouse_={x,y};return 0;}if(dragButton_){int dx=x-lastMouse_.x,dy=y-lastMouse_.y;if(std::abs(x-downMouse_.x)+std::abs(y-downMouse_.y)>3)dragged_=true;if(dragged_){if(walking()){if(mouseLookEligible())lookWalk(dx,dy);}else if(dragButton_==1){camera_.yaw-=dx*.008;camera_.pitch=std::clamp(camera_.pitch+dy*.008,-1.48,1.48);}else{double scale=camera_.distance*.0017;camera_.target=add(camera_.target,add(mul(camera_.right(),-dx*scale),mul(camera_.up(),dy*scale)));}}lastMouse_={x,y};return 0;}break;
+    case WM_LBUTTONUP:case WM_RBUTTONUP:{
+      if(!uiPointerDown_.empty()){if(message!=WM_LBUTTONUP)return 0;const auto expected=uiPointerDown_;const bool activate=!dragged_;uiPointerDown_.clear();dragButton_=0;ReleaseCapture();if(activate)clickUi(x,y,expected);return 0;}
+      if(mouseLookLocked_){const unsigned button=message==WM_LBUTTONUP?1u:2u;const bool pressed=(mouseLookButtons_&button)!=0;mouseLookButtons_&=~button;if(pressed&&button==1)click(viewWidth_/2,viewHeight_/2);return 0;}
+      bool interact=dragButton_==1&&message==WM_LBUTTONUP&&!dragged_;dragButton_=0;ReleaseCapture();if(interact)click(x,y);return 0;}
+    case WM_CAPTURECHANGED:endMouseLook();dragButton_=0;return 0;
     case WM_MOUSEWHEEL:if(!photoOpen_&&!walking())camera_.distance=std::clamp(camera_.distance*std::exp(-GET_WHEEL_DELTA_WPARAM(wParam)*.001),.3,220.);return 0;
-    case WM_DESTROY:destroyGl();return 0;
+    case WM_CANCELMODE:endMouseLook();break;
+    case WM_DESTROY:endMouseLook();destroyGl();return 0;
   }return DefWindowProcW(viewport_,message,wParam,lParam);
 }
 LRESULT CALLBACK Desktop::windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam){
@@ -1821,6 +1922,7 @@ LRESULT CALLBACK Desktop::viewProc(HWND window,UINT message,WPARAM wParam,LPARAM
   if(!app)return DefWindowProcW(window,message,wParam,lParam);try{return app->viewMessage(message,wParam,lParam);}catch(const std::exception& e){app->log(true,e.what());return 0;}
 }
 int Desktop::run(int show){
+  auto savedWorlds=sessionFile();savedWorlds.replace_extension(L".bookmarks");vrBrowser_.setBookmarkFile(savedWorlds);
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);INITCOMMONCONTROLSEX common{sizeof(common),ICC_STANDARD_CLASSES};InitCommonControlsEx(&common);HINSTANCE instance=GetModuleHandleW(nullptr);WNDCLASSEXW frame{};frame.cbSize=sizeof(frame);frame.hInstance=instance;frame.lpfnWndProc=windowProc;frame.hCursor=LoadCursorW(nullptr,IDC_ARROW);frame.hIcon=LoadIconW(nullptr,IDI_APPLICATION);frame.lpszClassName=L"LINK.NativeShell";frame.style=CS_HREDRAW|CS_VREDRAW;RegisterClassExW(&frame);
   WNDCLASSEXW view{};view.cbSize=sizeof(view);view.hInstance=instance;view.lpfnWndProc=viewProc;view.hCursor=LoadCursorW(nullptr,IDC_CROSS);view.lpszClassName=L"LINK.WorldViewport";view.style=CS_OWNDC|CS_DBLCLKS;RegisterClassExW(&view);
   HWND main=CreateWindowExW(0,frame.lpszClassName,L"LINK Browser — Linked Interactive Network",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1280,820,nullptr,nullptr,instance,this);
@@ -1851,6 +1953,10 @@ int Desktop::run(int show){
   }
   return static_cast<int>(message.wParam);
 }
+#include "mouse_look_desktop.inc"
+#include "mouse_look_smoke.inc"
+#include "aim_desktop.inc"
+#include "voice_desktop.inc"
 #include "magic_desktop.inc"
 #include "vehicle_desktop.inc"
 #include "vr_browser_desktop.inc"
@@ -1859,6 +1965,7 @@ int runDesktop(int argc,wchar_t** argv){
   std::vector<wchar_t> module(32768);GetModuleFileNameW(nullptr,module.data(),static_cast<DWORD>(module.size()));std::filesystem::path root=std::filesystem::path(module.data()).parent_path()/L"worlds";
   for(int i=1;i<argc;++i)if(std::wstring(argv[i])==L"--worlds"&&i+1<argc)root=std::filesystem::absolute(argv[++i]);
   try{
+    configureRemoteResourceCache(true);
     Desktop app(root);
     for(int i=1;i<argc;++i){
       std::wstring arg=argv[i];
@@ -1881,6 +1988,7 @@ int runDesktop(int argc,wchar_t** argv){
       else if(arg==L"--smoke-test"&&i+1<argc)app.smokePath=argv[++i];
       else if(arg==L"--gallery-smoke"&&i+1<argc)app.gallerySmokePath=argv[++i];
       else if(arg==L"--shell-smoke"&&i+1<argc)app.shellSmokePath=argv[++i];
+      else if(arg==L"--mouse-look-smoke"&&i+1<argc)app.mouseLookSmokePath=argv[++i];
       else if(arg==L"--afterlight-smoke"&&i+1<argc)app.afterlightSmokePath=argv[++i];
       else if(arg==L"--particle-smoke"&&i+1<argc)app.particleSmokePath=argv[++i];
       else if(arg==L"--model-smoke"&&i+1<argc)app.modelSmokePath=argv[++i];
@@ -1891,7 +1999,7 @@ int runDesktop(int argc,wchar_t** argv){
       else if(arg==L"--nexus-smoke"&&i+1<argc)app.nexusSmokePath=argv[++i];
       else if(arg==L"--connection-failure-smoke"&&i+1<argc){app.nexusSmokePath=argv[++i];app.expectConnectionFailure=true;app.initialAddress="link://local/nexus";}
       else if(arg==L"--help"){
-        std::cout<<"LINK Browser — Linked Interactive Network\nEvery World. One Link.\n\nLINK [--worlds ABSOLUTE_DIRECTORY] [--open link://local/room-a] [--capture screenshot.bmp] [--smoke-test report.json] [--gallery-smoke report.json] [--shell-smoke report.json] [--afterlight-smoke report.json] [--particle-smoke report.json] [--model-smoke report.json] [--lighting-smoke report.json] [--npc-smoke report.json --open link://IPv4:port/traveler-a] [--magic-smoke report.json --open link://IPv4:port/link-game] [--vehicle-smoke report.json] [--nexus-smoke report.json] [--connection-failure-smoke report.json --worlds MISSING_WORLD_FIXTURE]\n";
+        std::cout<<"LINK Browser — Linked Interactive Network\nEvery World. One Link.\n\nLINK [--worlds ABSOLUTE_DIRECTORY] [--open link://local/room-a] [--capture screenshot.bmp] [--smoke-test report.json] [--gallery-smoke report.json] [--shell-smoke report.json] [--mouse-look-smoke report.json] [--afterlight-smoke report.json] [--particle-smoke report.json] [--model-smoke report.json] [--lighting-smoke report.json] [--npc-smoke report.json --open link://IPv4:port/traveler-a] [--magic-smoke report.json --open link://IPv4:port/link-game] [--vehicle-smoke report.json] [--nexus-smoke report.json] [--connection-failure-smoke report.json --worlds MISSING_WORLD_FIXTURE]\n";
         std::cout<<"\nVR: --vr [--vr-turn snap|smooth] [--vr-snap-angle 30|45|90] [--vr-turn-speed DEGREES_PER_SECOND]\nDiagnostics: --vr-check report.json | --vr-smoke report.json | --vr-browser-smoke report.json | --vr-input-log input.log\nF8 toggles PC VR; F9 recenters.\n";
         return 0;
       }else{std::cerr<<"Unknown or incomplete argument: "<<utf8(arg)<<'\n';return 1;}

@@ -5,7 +5,7 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $questRepository=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 if(-not $Apk){$Apk=Join-Path $questRepository 'build\quest\LINK-Quest-debug.apk'}
-if(-not (Test-Path -LiteralPath $Apk -PathType Leaf)){throw 'Build the Quest APK first with LINK_QUEST_BUILD.cmd.'}
+if(-not (Test-Path -LiteralPath $Apk -PathType Leaf)){throw 'Build the Quest APK first: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-quest.ps1'}
 $Apk=(Resolve-Path -LiteralPath $Apk).Path
 if(-not $SdkRoot){foreach($questCandidate in @($env:ANDROID_SDK_ROOT,$env:ANDROID_HOME,(Join-Path $env:LOCALAPPDATA 'Android\Sdk'))){if($questCandidate -and (Test-Path -LiteralPath (Join-Path $questCandidate 'platform-tools\adb.exe'))){$SdkRoot=$questCandidate;break}}}
 $questAdb=$null

@@ -1,0 +1,13 @@
+{
+  "upstream": "https://github.com/paullouisageneau/libdatachannel.git",
+  "version": "v0.25.0",
+  "commit": "af4d275e6a61ba3da7ed83dec8d2edb63f51a2bc",
+  "notes": "Unmodified upstream sources, non-build examples/tests/docs and Git metadata omitted. Standard library implementations only; no custom cryptography.",
+  "submodules": [
+    "55f93686c01528224f448c19128836e7df245f72 deps/json (55f9368)",
+    " 9924b454794e00237192c799b7d07d9c7b00af2e deps/libjuice (9924b45)",
+    " d33b8ffb1491a0b4b58a206889f09800cf7310ab deps/libsrtp (d33b8ff)",
+    " 94899e0b926ac1b0f4750bfbd495167b4a6ae9ef deps/plog (94899e0)",
+    " 6a768c4618ca2442cfda21064075f84ff94c1863 deps/usrsctp (6a768c4)"
+  ]
+}

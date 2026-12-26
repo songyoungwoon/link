@@ -92,11 +92,11 @@ API는 `spawnParticle`, `particleIds`, `getParticle`, `setParticle`, `removePart
 
 HDR 소스는 최대 8 MiB·각 축 2,048픽셀·총 2,097,152픽셀이고 그림자 해상도는 512·1024·2048입니다. 조명 프로필을 적용한 모델·환경광·그림자 GPU 예산은 합계 192 MiB이며 기본 모델 프로필의 32 MiB와 다른 예산입니다. 파일·메시·내장 이미지의 소스 예산과 기존 원격 월드 64 MiB 전송 예산은 유지합니다. [필드·기본값·검증 규칙](lighting-v1.md)을 따릅니다.
 
-실시간 전역 조명·화면 공간 반사·LOD 스트리밍·지형 충돌·Quest 단독 APK는 이 프로필에 포함되지 않습니다. 첫 조명 예제는 별도 `link-game` 프로젝트의 `stone-sanctum`이며 `LINK_GAME_SANCTUM.cmd`로 접속합니다.
+실시간 전역 조명·화면 공간 반사·LOD 스트리밍·지형 충돌·Quest 단독 APK는 이 프로필에 포함되지 않습니다. 첫 조명 예제는 별도 `link-game` 프로젝트의 `stone-sanctum`이며 LINK Game 서버를 실행한 뒤 브라우저에서 `link://서버주소:8002/stone-sanctum`을 입력하거나 `/link-game`의 Stone Sanctum 포탈로 이동합니다.
 
 ## npc-travel-v1 서버 간 NPC 이동
 
-`extensions:["npc-travel-v1"]`은 같은 ID의 NPC가 협력 서버의 포탈을 통과해 다른 LINK 주소로 이동하는 실험 프로파일입니다. 서버가 ID·상태·소유권을 인계하고 브라우저는 현재 세계의 NPC를 로컬 모델로 표현합니다. NPC 이동에 따라 사용자 카메라를 움직이거나 주소를 자동 전환하지 않습니다. 두 서버와 각 세계가 이 프로파일을 지원해야 하며, 기존 공유 RPG 세션과는 별도 프로파일입니다. [규격과 검증 범위](npc-travel-v1.md)를 참고하세요.
+`extensions:["npc-travel-v1"]`은 같은 ID의 NPC가 협력 서버의 포탈을 통과해 다른 LINK 주소로 이동하는 실험 프로파일입니다. 서버가 ID·상태·소유권을 인계하고 브라우저는 현재 세계의 NPC를 로컬 모델로 표현합니다. NPC 이동에 따라 사용자 카메라를 움직이거나 주소를 자동 전환하지 않습니다. 이동을 담당하는 각 세계가 이 프로파일을 지원해야 하며, 한 서버가 여러 세계를 같은 포트에서 제공할 수도 있습니다. 기존 공유 RPG 세션과는 별도 프로파일입니다. [규격과 검증 범위](npc-travel-v1.md)를 참고하세요.
 
 
 ## vehicle-v1 차량 확장
